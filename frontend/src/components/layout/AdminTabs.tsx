@@ -1,0 +1,18 @@
+import { Banknote, FileCheck, LayoutDashboard, MapPin, Wallet } from 'lucide-react';
+import { cx } from '@/lib/format';
+import { useA } from '@/context/AppContext';
+
+export function AdminTabs() {
+  const { t, scr, go, payments, proofs } = useA();
+  const n: Record<string, number> = { a_pay: payments.filter((p) => p.status === 'pending').length, a_proofs: proofs.filter((p) => p.status === 'pending').length };
+  const T = [['a_dash', 'aDash', LayoutDashboard], ['a_pay', 'aPay', Banknote], ['a_proofs', 'aProofs', FileCheck], ['a_map', 'aMap', MapPin], ['a_payouts', 'aPayouts', Wallet]] as const;
+  return (
+    <div className="shrink-0 bg-white border-b border-line flex overflow-x-auto no-scrollbar px-2">
+      {T.map(([k, l, I]) => (
+        <button key={k} onClick={() => go(k)} aria-current={scr === k ? 'page' : undefined} className={cx('h-14 px-4 shrink-0 flex items-center gap-2 text-sm font-bold border-b-4', scr === k ? 'border-teranga text-baobab' : 'border-transparent text-slate2')}>
+          <I size={18} />{t(l)}{n[k] > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-baobab text-white text-xs grid place-items-center">{n[k]}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
