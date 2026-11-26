@@ -6,7 +6,7 @@ import { Pieces } from '@/pages/citizen/Pieces';
 import { Screen } from '@/components/ui/Screen';
 
 export function PayWait() {
-  const { t, go, payments, asAdmin } = useA(); useVk('payWait');
+  const { t, go, payments } = useA(); useVk('payWait');
   const p = payments.find((x) => x.id === 'p-user');
   if (!p) return <Pieces />;
   const S = ({ pending: [Clock, 'waitT', 'waitS', 'gold'], ok: [CheckCircle2, 'okT', 'okS', 'green'], ko: [XCircle, 'koT', 'koS', 'red'] } as const)[p.status];
@@ -18,7 +18,6 @@ export function PayWait() {
         <h1 className="text-2xl font-extrabold">{t(S[1])}</h1><p className="text-slate2 px-2">{t(S[2])}</p>
       </div>
       <Card className="py-1.5"><Row k={t('amount')} v={`${N(p.amount)} FCFA`} /><Row k={t('methodL')} v={p.method} /><Row k={t('refShort')} v={p.ref} /></Card>
-      {p.status === 'pending' && <Card className="space-y-3 bg-teranga/10 border-teranga/30"><p className="text-sm font-semibold">{t('demoAdmin')}</p><Btn v="gold" className="h-12" icon={ShieldCheck} onClick={asAdmin}>{t('openAdmin')}</Btn></Card>}
     </Screen>
   );
 }

@@ -28,7 +28,10 @@ export function Pieces() {
       )}
       {recovery && (() => {
         const aw = recovery.status === 'awaiting', dn = recovery.status === 'done';
-        return <Item icon={SearchCheck} title={t('recTitle')} sub={dn ? t('recDone') : aw ? t('recWait') : t('recReady')} chip={t(dn ? 'stDone' : aw ? 'stWait' : 'stReady')} tone={dn ? 'gray' : aw ? 'gold' : 'green'}
+        const deletionLabel = dn && recovery.deletionAt
+          ? `Suppression des données sensibles prévue le ${new Date(recovery.deletionAt).toLocaleDateString('fr-FR')}`
+          : dn ? 'Suppression des données sensibles prévue sous 30 jours' : null;
+        return <Item icon={SearchCheck} title={t('recTitle')} sub={<>{dn ? t('recDone') : aw ? t('recWait') : t('recReady')}{deletionLabel && <span className="block mt-2 text-xs font-bold text-coral">{deletionLabel}</span>}</>} chip={t(dn ? 'stDone' : aw ? 'stWait' : 'stReady')} tone={dn ? 'gray' : aw ? 'gold' : 'green'}
           action={!dn && <button onClick={() => go(aw ? 'payWait' : 'pass')} className="h-11 px-4 rounded-xl bg-baobab text-white font-bold text-sm flex items-center gap-1.5">{t(aw ? 'seeStatus' : 'openPass')}<ChevronRight size={16} /></button>} />;
       })()}
       {deposit && <Item icon={Package} title={t('depTitle')} sub={dm[deposit.status][2]} chip={t(dm[deposit.status][0])} tone={dm[deposit.status][1]} />}

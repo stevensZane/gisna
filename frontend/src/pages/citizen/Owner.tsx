@@ -43,7 +43,6 @@ export function Owner() {
         <div><Label>{t('lostOn')}</Label><input type="date" className="fld px-3" value={f.date} onChange={set('date')} /></div>
       </div>
       <div><Label>{t('zone')}</Label><select className="fld" value={f.zone} onChange={set('zone')}>{ZONES.map((z) => <option key={z}>{z}</option>)}</select></div>
-      <p className="text-xs text-slate2">{t('demoHint')}</p>
     </Screen>
   );
 

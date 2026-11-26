@@ -33,7 +33,6 @@ export function Queue({ kind }: { kind: 'pay' | 'proof' }) {
             {kind === 'pay'
               ? <div className="rounded-2xl border border-line bg-sable p-4 text-center space-y-1"><CheckCircle2 className="mx-auto text-baobab" size={34} /><p className="text-2xl font-extrabold">{N(view.amount)} FCFA</p><p className="text-sm text-slate2">GISNA, 77 000 00 00</p><p className="text-sm font-bold">{view.ref}</p><p className="text-xs text-slate2">{view.method}, {view.when}</p></div>
               : <div className="rounded-2xl border border-line bg-sable h-48 grid place-items-center text-slate2"><UserRound size={72} /></div>}
-            <p className="text-xs text-slate2">{t('kDemo')}</p>
           </div>
         </div>
       )}

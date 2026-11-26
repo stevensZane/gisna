@@ -4,7 +4,7 @@ import { RELAYS } from '@/data/relays';
 import { D, V } from '@/i18n/dict';
 import { HOME_OF, ROUTES, screenFromPath } from '@/app/routes';
 import type {
-  AppCtx, Deposit, Lang, Mode, Payment, Payout, Proof, Recovery, ScreenKey, Tx,
+  AppCtx, Deposit, Lang, Mode, Payment, Payout, Proof, Recovery, ScreenKey, Theme, Tx,
 } from '@/types';
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -51,15 +51,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const scr = screenFromPath(pathname);
   const mode = ROUTES[scr].mode;
 
-  const [lang, setLang] = useState<Lang>('fr');
-  const [authed, setAuthed] = useState(false);
-  const [phone, setPhone] = useState('77 123 45 67');
+  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('gisna-lang') as Lang) || 'fr');
+  const [theme, setThemeState] = useState<Theme>(() => (localStorage.getItem('gisna-theme') as Theme) || 'light');
+  const [authed, setAuthed] = useState(() => localStorage.getItem('gisna-authed') === 'true');
+  const [role, setRole] = useState<Mode>(() => (localStorage.getItem('gisna-role') as Mode) || 'none');
+  const [phone, setPhone] = useState(() => localStorage.getItem('gisna-phone') || '77 123 45 67');
+  const [displayName, setDisplayNameState] = useState(() => localStorage.getItem('gisna-name') || 'Fatou Sarr');
   const [next, setNext] = useState<ScreenKey>('home');
   const [wallet, setWallet] = useState(1000);
   const [pts, setPts] = useState(120);
   const [txs, setTxs] = useState<Tx[]>([{ k: 'prime', a: 1000 }]);
-  const [deposit, setDeposit] = useState<Deposit | null>(null);
-  const [recovery, setRecovery] = useState<Recovery | null>(null);
+  const [deposit, setDepositState] = useState<Deposit | null>(() => {
+    try { return JSON.parse(localStorage.getItem('gisna-deposit') || 'null') as Deposit | null; } catch { return null; }
+  });
+  const [recovery, setRecoveryState] = useState<Recovery | null>(() => {
+    try { return JSON.parse(localStorage.getItem('gisna-recovery') || 'null') as Recovery | null; } catch { return null; }
+  });
+  const setDeposit = (value: Deposit | null | ((d: Deposit | null) => Deposit | null)) => setDepositState(value);
+  const setRecovery = (value: Recovery | null | ((r: Recovery | null) => Recovery | null)) => setRecoveryState(value);
   const [stock, setStock] = useState(3);
   const [shopWallet, setShopWallet] = useState(7500);
   const [count, setCount] = useState(4820);
@@ -75,6 +84,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const vt = useRef<ReturnType<typeof setTimeout>>();
   const tt = useRef<ReturnType<typeof setTimeout>>();
 
+  useEffect(() => {
+    localStorage.setItem('gisna-lang', lang);
+  }, [lang]);
+  useEffect(() => {
+    localStorage.setItem('gisna-theme', theme);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+  }, [theme]);
+  useEffect(() => {
+    localStorage.setItem('gisna-authed', String(authed));
+  }, [authed]);
+  useEffect(() => {
+    localStorage.setItem('gisna-role', role);
+  }, [role]);
+  useEffect(() => {
+    localStorage.setItem('gisna-phone', phone);
+  }, [phone]);
+  useEffect(() => {
+    localStorage.setItem('gisna-name', displayName);
+  }, [displayName]);
+  useEffect(() => {
+    if (deposit) localStorage.setItem('gisna-deposit', JSON.stringify(deposit));
+    else localStorage.removeItem('gisna-deposit');
+  }, [deposit]);
+  useEffect(() => {
+    if (recovery) localStorage.setItem('gisna-recovery', JSON.stringify(recovery));
+    else localStorage.removeItem('gisna-recovery');
+  }, [recovery]);
+
+  useEffect(() => {
+    if (authed) {
+      if (pathname === '/') go(HOME_OF[role === 'none' ? 'cit' : role]);
+      const targetMode = ROUTES[scr].mode;
+      if (targetMode !== 'none' && targetMode !== role) go(HOME_OF[role === 'none' ? 'cit' : role]);
+    } else if (pathname === '/' && role !== 'none') {
+      go('otp');
+    } else if (pathname !== '/' && ROUTES[scr].mode !== 'none') {
+      go(role === 'none' ? 'roles' : 'otp');
+    }
+  }, [authed, pathname, role, scr]);
+
   const t = (k: string, ...a: any[]): any => {
     const v = D[k];
     if (!v) return k;
@@ -84,7 +134,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const go = (s: ScreenKey) => nav(ROUTES[s].path);
   const flash = (m: string) => { setToast(m); clearTimeout(tt.current); tt.current = setTimeout(() => setToast(null), 3000); };
   const start = (r: ScreenKey) => { if (authed) go(r); else { setNext(r); go('otp'); } };
-  const onAuth = () => { setAuthed(true); go(next); };
+  const chooseRole = (m: Exclude<Mode, 'none'>) => {
+    setRole(m);
+    setNext(HOME_OF[m]);
+    localStorage.setItem('gisna-role', m);
+    go('otp');
+  };
+  const setDisplayName = (value: string) => setDisplayNameState(value.replace(/\s{2,}/g, ' ').slice(0, 60));
+  const onAuth = () => {
+    setAuthed(true);
+    localStorage.setItem('gisna-authed', 'true');
+    go(next === 'otp' ? HOME_OF[role === 'none' ? 'cit' : role] : next);
+  };
+  const logout = () => {
+    setAuthed(false);
+    setRole('none');
+    localStorage.setItem('gisna-authed', 'false');
+    localStorage.setItem('gisna-role', 'none');
+    go('roles');
+  };
+  const requestAccountRecovery = (recoveryPhone: string) => {
+    setPhone(recoveryPhone);
+    flash('Code de récupération envoyé');
+  };
   const speak = () => {
     clearTimeout(vt.current);
     if (voice) return setVoice(null);
@@ -104,9 +176,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setDeposit({ ...deposit, status: 'returned' });
       if (deposit.reward === 'prime') { setWallet((w) => w + 1000); setTxs((x) => [{ k: 'prime', a: 1000 }, ...x]); } else setPts((p) => p + 100);
     }
+    setRecovery((r) => r ? {
+      ...r,
+      status: 'done',
+      recoveredAt: new Date().toISOString(),
+      deletionAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    } : r);
   };
-  const switchMode = (m: Mode) => { go(HOME_OF[m]); setVoice(null); };
-  const asAdmin = () => go('a_pay');
+  const setTheme = (m: Theme) => setThemeState(m);
   const openMap = (i: number, r = false) => { setMapSel(i); setMapRoute(r); go('map'); };
   const upsert = <T extends { id: string }>(set: React.Dispatch<React.SetStateAction<T[]>>) => (x: T) =>
     set((l) => [x, ...l.filter((i) => i.id !== x.id)]);
@@ -122,10 +199,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const togglePaid = (id: string) => setPayouts((l) => l.map((p) => (p.id === id ? { ...p, paid: true } : p)));
 
   const A: AppCtx = {
-    t, lang, scr, go, flash, start, authed, phone, setPhone, onAuth, wallet, pts, txs, deposit, setDeposit, recovery, setRecovery,
+    t, lang, theme, scr, go, flash, start, authed, role, phone, displayName, setPhone, setDisplayName, setLang, onAuth, logout, requestAccountRecovery, chooseRole, wallet, pts, txs, deposit, setDeposit, recovery, setRecovery,
     stock, shopWallet, count, setVk, withdraw, validateDeposit, closeRetrait, mapSel, setMapSel, mapRoute, setMapRoute, openMap,
     relays, payments, proofs, payouts, addPayment: upsert(setPayments), addProof: upsert(setProofs), decide, validateShop,
-    togglePaid, switchMode, asAdmin,
+    togglePaid, setTheme,
   };
   const S: ShellState = { mode, voice, toast, speak, clearVoice: () => setVoice(null), setLang };
   return <Ctx.Provider value={A}><Shell.Provider value={S}>{children}</Shell.Provider></Ctx.Provider>;
