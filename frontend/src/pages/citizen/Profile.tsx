@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Banknote, Globe2, KeyRound, LogOut, Moon, Smartphone, Sun, Wallet, Waves, Wifi, WifiOff, X } from 'lucide-react';
+import { Banknote, ChevronRight, Globe2, History, KeyRound, LogOut, Moon, Settings, Smartphone, Sun, Wallet, Waves, Wifi, WifiOff, X } from 'lucide-react';
 import { N, cx } from '@/lib/format';
 import { LV } from '@/data/levels';
 import { useA, useVk } from '@/context/AppContext';
@@ -10,6 +10,7 @@ import { Locked } from '@/components/ui/Locked';
 export function Profile() {
   const { t, authed, phone, displayName, wallet, pts, txs, withdraw, lang, theme, setLang, setTheme, logout, requestAccountRecovery, go } = useA(); useVk('profile');
   const [sheet, setSheet] = useState(false);
+  const [settingsSheet, setSettingsSheet] = useState(false);
   const [recoverySheet, setRecoverySheet] = useState(false);
   const [recoveryPhone, setRecoveryPhone] = useState(phone);
   const [online, setOnline] = useState(navigator.onLine);
@@ -23,61 +24,66 @@ export function Profile() {
   const li = LV.reduce((a, l, i) => (pts >= l.min ? i : a), 0); const nx = LV[li + 1];
   const pct = nx ? Math.round(((pts - LV[li].min) / (nx.min - LV[li].min)) * 100) : 100;
   const can = wallet >= 2000;
+  const LiIcon = LV[li].I;
   return (
     <div className="flex-1 flex flex-col min-h-0 relative">
       <Screen>
-        <div className="flex items-center gap-4 pt-2">
-          <span className="h-16 w-16 rounded-full bg-baobab text-white text-xl font-extrabold grid place-items-center">{displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'U'}</span>
-          <div><p className="text-xl font-extrabold">{displayName}</p><p className="text-sm text-slate2">{`+221 ${phone.slice(0, 2)} *** ** ${phone.slice(-2)}`}</p></div>
+        <div className="flex items-center gap-3 pt-1">
+          <span className="h-14 w-14 shrink-0 rounded-full bg-baobab text-white text-lg font-extrabold grid place-items-center">{displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'U'}</span>
+          <div className="flex-1 min-w-0"><p className="text-lg font-extrabold truncate">{displayName}</p><p className="text-sm text-slate2">{`+221 ${phone.slice(0, 2)} *** ** ${phone.slice(-2)}`}</p></div>
+          <button aria-label="Paramètres" onClick={() => setSettingsSheet(true)} className="h-11 w-11 shrink-0 rounded-full bg-white border border-line grid place-items-center text-baobab"><Settings size={20} /></button>
         </div>
-        <div className="rounded-3xl bg-baobab text-white p-5 space-y-4">
-          <div className="flex items-center justify-between"><span className="text-sm font-bold text-white/80">{t('walletT')}</span><Wallet size={22} className="text-teranga" /></div>
-          <p className="text-4xl font-extrabold tabular-nums">{N(wallet)} <span className="text-xl font-bold text-white/80">FCFA</span></p>
-          <div><div className="h-2 rounded-full bg-white/20 overflow-hidden"><i className="block h-full bg-teranga rounded-full transition-all" style={{ width: `${Math.min(100, wallet / 20)}%` }} /></div>
-            {!can && <p className="text-xs text-white/85 mt-2">{t('need', N(2000 - wallet))}</p>}</div>
-          <Btn v="gold" icon={Banknote} disabled={!can} onClick={() => { setWm(null); setSheet(true); }}>{t('withdraw')}</Btn>
+        <div className="rounded-2xl bg-baobab text-white p-4">
+          <div className="flex items-center justify-between"><div><p className="text-xs font-bold text-white/70">{t('walletT')}</p><p className="text-2xl font-extrabold tabular-nums mt-0.5">{N(wallet)} <span className="text-sm">FCFA</span></p></div><span className="h-11 w-11 rounded-xl bg-white/10 grid place-items-center"><Wallet size={22} className="text-teranga" /></span></div>
+          <div className="mt-3"><div className="h-1.5 rounded-full bg-white/20 overflow-hidden"><i className="block h-full bg-teranga rounded-full transition-all" style={{ width: `${Math.min(100, wallet / 20)}%` }} /></div>
+            {!can && <p className="text-xs text-white/75 mt-1.5">{t('need', N(2000 - wallet))}</p>}</div>
+          <button disabled={!can} onClick={() => { setWm(null); setSheet(true); }} className="mt-3 h-11 w-full rounded-xl bg-teranga text-ink font-bold flex items-center justify-center gap-2 disabled:opacity-50"><Banknote size={18} />Retirer</button>
         </div>
-        <Card className="space-y-4">
-          <div className="flex items-center justify-between"><h2 className="font-extrabold">{t('ptsT')}</h2><span className="font-extrabold text-lg tabular-nums">{pts} pts</span></div>
-          <div><div className="h-2.5 rounded-full bg-line overflow-hidden"><i className="block h-full bg-teranga rounded-full transition-all" style={{ width: `${pct}%` }} /></div>
-            <p className="text-xs text-slate2 mt-2">{nx ? t('toNext', nx.min - pts, nx.n) : t('maxLv')}</p></div>
-          <div className="space-y-2">{LV.map((l, i) => (
-            <div key={l.n} className={cx('flex items-center gap-3 rounded-xl p-3 border-2', i === li ? 'border-teranga bg-teranga/10' : 'border-line', i > li && 'opacity-60')}>
-              <span className={cx('h-10 w-10 rounded-xl grid place-items-center', i <= li ? 'bg-baobab text-white' : 'bg-slate-100 text-slate2')}><l.I size={20} /></span>
-              <span className="flex-1 font-bold">{l.n}</span><span className="text-xs font-semibold text-slate2">{t('from', N(l.min))}</span>
-            </div>))}</div>
-        </Card>
-        <Card className="space-y-4">
-          <h2 className="font-extrabold">Paramètres</h2>
-          <div>
-            <div className="flex items-center gap-2 mb-2 text-sm font-bold"><Globe2 size={18} className="text-baobab" />Langue</div>
-            <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => setLang('fr')} aria-pressed={lang === 'fr'} className={cx('h-12 rounded-xl border-2 font-bold', lang === 'fr' ? 'border-baobab bg-baobab/5' : 'border-line bg-white')}>Français</button>
-              <button onClick={() => setLang('wo')} aria-pressed={lang === 'wo'} className={cx('h-12 rounded-xl border-2 font-bold', lang === 'wo' ? 'border-baobab bg-baobab/5' : 'border-line bg-white')}>Wolof</button>
-            </div>
-          </div>
-          <div>
-            <div className="flex items-center gap-2 mb-2 text-sm font-bold">Apparence</div>
-            <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => setTheme('light')} aria-pressed={theme === 'light'} className={cx('h-14 rounded-xl border-2 font-bold flex items-center justify-center gap-2', theme === 'light' ? 'border-baobab bg-baobab/5' : 'border-line bg-white')}><Sun size={20} />Clair</button>
-              <button onClick={() => setTheme('dark')} aria-pressed={theme === 'dark'} className={cx('h-14 rounded-xl border-2 font-bold flex items-center justify-center gap-2', theme === 'dark' ? 'border-baobab bg-baobab/5' : 'border-line bg-white')}><Moon size={20} />Sombre</button>
-            </div>
+        <Card className="py-3">
+          <div className="flex items-center gap-3">
+            <span className="h-11 w-11 shrink-0 rounded-xl bg-teranga/15 text-teranga grid place-items-center"><LiIcon size={21} /></span>
+            <div className="flex-1 min-w-0"><div className="flex items-center justify-between gap-2"><h2 className="font-extrabold">{t('ptsT')}</h2><span className="font-extrabold tabular-nums">{pts} pts</span></div><div className="h-2 rounded-full bg-line overflow-hidden mt-2"><i className="block h-full bg-teranga rounded-full" style={{ width: `${pct}%` }} /></div><p className="text-xs text-slate2 mt-1.5">{nx ? t('toNext', nx.min - pts, nx.n) : t('maxLv')}</p></div>
           </div>
         </Card>
-        <Card className="space-y-3">
-          <h2 className="font-extrabold">Connexion hors ligne</h2>
-          <div className={cx('flex items-center gap-3 rounded-xl p-3', online ? 'bg-baobab/10' : 'bg-teranga/15')}>
-            {online ? <Wifi size={22} className="text-baobab" /> : <WifiOff size={22} className="text-teranga" />}
-            <div className="flex-1"><p className="font-bold text-sm">{online ? 'Vous êtes connecté' : 'Mode hors ligne actif'}</p><p className="text-xs text-slate2 mt-0.5">{online ? 'Les données sont synchronisées.' : 'Votre Pass et vos suivis restent accessibles.'}</p></div>
-          </div>
+        <Card className="py-1.5">
+          <button onClick={() => setSettingsSheet(true)} className="w-full h-12 flex items-center gap-3 text-left text-sm font-bold"><span className="h-9 w-9 rounded-lg bg-baobab/10 text-baobab grid place-items-center"><Settings size={18} /></span><span className="flex-1">Paramètres</span><ChevronRight size={18} className="text-slate2" /></button>
+          <button onClick={() => go('pieces')} className="w-full h-12 flex items-center gap-3 text-left text-sm font-bold border-t border-line"><span className="h-9 w-9 rounded-lg bg-baobab/10 text-baobab grid place-items-center"><History size={18} /></span><span className="flex-1">Suivis et historique</span><ChevronRight size={18} className="text-slate2" /></button>
+          <button onClick={() => setRecoverySheet(true)} className="w-full h-12 flex items-center gap-3 text-left text-sm font-bold border-t border-line"><span className="h-9 w-9 rounded-lg bg-baobab/10 text-baobab grid place-items-center"><KeyRound size={18} /></span><span className="flex-1">Récupérer mon compte</span><ChevronRight size={18} className="text-slate2" /></button>
+          <button onClick={logout} className="w-full h-12 flex items-center gap-3 text-left text-sm font-bold text-coral border-t border-line"><span className="h-9 w-9 rounded-lg bg-coral/10 grid place-items-center"><LogOut size={18} /></span><span className="flex-1">Se déconnecter</span></button>
         </Card>
-        <Card className="space-y-2">
-          <h2 className="font-extrabold">Compte</h2>
-          <button onClick={() => setRecoverySheet(true)} className="w-full h-12 rounded-xl border border-line bg-white px-4 flex items-center gap-3 text-sm font-bold"><KeyRound size={20} className="text-baobab" /><span className="flex-1 text-left">Récupérer mon compte</span></button>
-          <button onClick={logout} className="w-full h-12 rounded-xl border border-coral/30 bg-coral/5 px-4 flex items-center gap-3 text-sm font-bold text-coral"><LogOut size={20} /><span className="flex-1 text-left">Se déconnecter</span></button>
+        <Card className="py-3">
+          <div className={cx('flex items-center gap-3', online ? 'text-baobab' : 'text-teranga')}>
+            {online ? <Wifi size={20} /> : <WifiOff size={20} />}
+            <div className="flex-1"><p className="font-bold text-sm">{online ? 'Connecté' : 'Mode hors ligne'}</p><p className="text-xs text-slate2 mt-0.5">{online ? 'Les données sont synchronisées.' : 'Le Pass reste accessible.'}</p></div>
+          </div>
         </Card>
         <Card className="py-2"><h2 className="font-extrabold py-2">{t('hist')}</h2>{txs.map((x, i) => <Row key={i} k={`${t('tx_' + x.k)}${x.m ? ' ' + x.m : ''}`} v={<span className={x.a > 0 ? 'text-baobab' : ''}>{`${x.a > 0 ? '+' : ''}${N(x.a)} FCFA`}</span>} />)}</Card>
       </Screen>
+      {settingsSheet && (
+        <div className="absolute inset-0 z-30 bg-sable flex flex-col animate-fade">
+          <Screen title="Paramètres" onBack={() => setSettingsSheet(false)}>
+            <Card className="space-y-3">
+              <h2 className="font-extrabold flex items-center gap-2"><Globe2 size={18} className="text-baobab" />Langue</h2>
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={() => setLang('fr')} aria-pressed={lang === 'fr'} className={cx('h-12 rounded-xl border-2 font-bold', lang === 'fr' ? 'border-baobab bg-baobab/5' : 'border-line bg-white')}>Français</button>
+                <button onClick={() => setLang('wo')} aria-pressed={lang === 'wo'} className={cx('h-12 rounded-xl border-2 font-bold', lang === 'wo' ? 'border-baobab bg-baobab/5' : 'border-line bg-white')}>Wolof</button>
+              </div>
+            </Card>
+            <Card className="space-y-3">
+              <h2 className="font-extrabold">Apparence</h2>
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={() => setTheme('light')} aria-pressed={theme === 'light'} className={cx('h-12 rounded-xl border-2 font-bold flex items-center justify-center gap-2', theme === 'light' ? 'border-baobab bg-baobab/5' : 'border-line bg-white')}><Sun size={18} />Clair</button>
+                <button onClick={() => setTheme('dark')} aria-pressed={theme === 'dark'} className={cx('h-12 rounded-xl border-2 font-bold flex items-center justify-center gap-2', theme === 'dark' ? 'border-baobab bg-baobab/5' : 'border-line bg-white')}><Moon size={18} />Sombre</button>
+              </div>
+            </Card>
+            <Card className="space-y-2">
+              <h2 className="font-extrabold">Compte</h2>
+              <button onClick={() => setRecoverySheet(true)} className="w-full h-12 flex items-center gap-3 text-sm font-bold text-left"><KeyRound size={18} className="text-baobab" /><span className="flex-1">Récupérer mon compte</span><ChevronRight size={18} className="text-slate2" /></button>
+              <button onClick={logout} className="w-full h-12 flex items-center gap-3 text-sm font-bold text-left text-coral border-t border-line"><LogOut size={18} /><span>Se déconnecter</span></button>
+            </Card>
+          </Screen>
+        </div>
+      )}
       {sheet && (
         <div className="absolute inset-0 bg-ink/50 flex items-end z-20 animate-fade" onClick={() => setSheet(false)}>
           <div className="w-full rounded-t-3xl bg-sable p-5 space-y-3" onClick={(e) => e.stopPropagation()}>

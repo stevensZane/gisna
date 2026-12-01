@@ -13,14 +13,15 @@ export function Qr({ text, size = 210 }: { text: string; size?: number }) {
   return <svg viewBox={`-2 -2 ${n + 4} ${n + 4}`} width={size} height={size} shapeRendering="crispEdges" role="img" aria-label="QR code"><rect x="-2" y="-2" width={n + 4} height={n + 4} fill="#fff" /><path d={p} fill={colors.ink} /></svg>;
 }
 export function Pass() {
-  const { t, go, recovery, openMap } = useA(); useVk('pass');
+  const { t, go, recovery, deposit, openMap } = useA(); useVk('pass');
   const r = recovery || { code: '482913', env: ENV }; const R = RELAYS[1];
-  const code = `${r.code.slice(0, 3)} ${r.code.slice(3)}`;
+  const depositCode = deposit?.code || r.code;
+  const code = depositCode.length > 4 ? `${depositCode.slice(0, 3)} ${depositCode.slice(3)}` : depositCode;
   return (
     <Screen title={t('passT')} onBack={() => go('pieces')} footer={<Btn v="gold" icon={Navigation} onClick={() => openMap(1, true)}>{t('route')}</Btn>}>
       <Card className="text-center space-y-3 border-2 border-baobab">
         <Chip><Lock size={13} className="mr-1.5" />{t('secured')}</Chip>
-        <div className="flex justify-center"><Qr text={`GISNA:PASS:${r.code}:${r.env}`} size={176} /></div>
+        <div className="flex justify-center"><Qr text={`GISNA:DEPOT:${depositCode}`} size={176} /></div>
         <p className="text-[44px] leading-none font-black tracking-[0.14em] tabular-nums pl-[0.14em]">{code}</p>
         <p className="text-sm text-slate2">{t('passS')}</p>
       </Card>

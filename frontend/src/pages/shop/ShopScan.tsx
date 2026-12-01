@@ -1,26 +1,30 @@
-import type { ScreenKey } from '@/types';
-import { useState } from 'react';
-import { Loader2, Package, ScanLine, ShieldCheck } from 'lucide-react';
-import { cx } from '@/lib/format';
+import { ArrowDownToLine, ArrowUpFromLine, ScanLine } from 'lucide-react';
 import { useA, useVk } from '@/context/AppContext';
-import { Btn } from '@/components/ui/kit';
+import { Card } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 
 export function ShopScan() {
-  const { t, go } = useA(); useVk('shopScan');
-  const [busy, setBusy] = useState<ScreenKey | null>(null);
-  const sim = (to: ScreenKey) => { setBusy(to); setTimeout(() => go(to), 1000); };
+  const { t, go } = useA();
+  useVk('shopScan');
+
   return (
-    <Screen title={t('scanBtn')} onBack={() => go('shopHome')}>
-      <div className="relative h-72 rounded-3xl bg-ink overflow-hidden grid place-items-center">
-        <ScanLine size={90} className="text-white/25" />
-        {['top-4 left-4 border-t-4 border-l-4 rounded-tl-2xl', 'top-4 right-4 border-t-4 border-r-4 rounded-tr-2xl', 'bottom-4 left-4 border-b-4 border-l-4 rounded-bl-2xl', 'bottom-4 right-4 border-b-4 border-r-4 rounded-br-2xl'].map((c) => <i key={c} className={cx('absolute h-12 w-12 border-teranga', c)} />)}
-        <i className="absolute left-6 right-6 h-0.5 bg-teranga shadow-scan animate-scan" />
-        {busy && <div className="absolute inset-0 bg-ink/80 grid place-items-center text-white font-bold gap-2"><Loader2 className="animate-spin" size={36} /><span>{t('reading')}</span></div>}
+    <Screen title={t('shopOperations')} onBack={() => go('shopHome')}>
+      <div className="rounded-2xl bg-baobab/5 p-4 flex gap-3 items-start">
+        <ScanLine size={22} className="text-baobab shrink-0 mt-0.5" />
+        <p className="text-sm text-slate2">{t('shopOperationsHint')}</p>
       </div>
-      <p className="text-center text-slate2 text-sm">{t('scanHint')}</p>
-      <Btn v="outline" icon={Package} disabled={!!busy} onClick={() => sim('shopA')}>{t('simEnv')}</Btn>
-      <Btn v="gold" icon={ShieldCheck} disabled={!!busy} onClick={() => sim('shopB')}>{t('simPass')}</Btn>
+      <button onClick={() => go('shopA')} className="w-full text-left">
+        <Card className="flex items-center gap-4 border-2 border-line hover:border-baobab active:scale-[.99] transition">
+          <span className="h-12 w-12 shrink-0 rounded-xl bg-baobab text-white grid place-items-center"><ArrowDownToLine size={24} /></span>
+          <span className="flex-1"><span className="block font-extrabold">{t('shopReceiveTitle')}</span><span className="block text-sm text-slate2 mt-1">{t('shopReceiveHint')}</span></span>
+        </Card>
+      </button>
+      <button onClick={() => go('shopB')} className="w-full text-left">
+        <Card className="flex items-center gap-4 border-2 border-line hover:border-teranga active:scale-[.99] transition">
+          <span className="h-12 w-12 shrink-0 rounded-xl bg-teranga text-ink grid place-items-center"><ArrowUpFromLine size={24} /></span>
+          <span className="flex-1"><span className="block font-extrabold">{t('shopReturnTitle')}</span><span className="block text-sm text-slate2 mt-1">{t('shopReturnHint')}</span></span>
+        </Card>
+      </button>
     </Screen>
   );
 }

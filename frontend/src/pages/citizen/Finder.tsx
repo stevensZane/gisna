@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Banknote, Camera, Check, CreditCard, EyeOff, Gift, Loader2, MapPin, ShieldCheck, Store, UserRound } from 'lucide-react';
 import { cx } from '@/lib/format';
 import { NEAR, RELAYS } from '@/data/relays';
 import { useA, useVk } from '@/context/AppContext';
 import { Btn, Card, Chip, Choice, Row } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
+import { RelayMap } from '@/components/map/RelayMap';
 
 export function Cni({ blur, doc }: { blur: boolean; doc: string }) {
   const b = blur ? 'blur-[6px] select-none' : '';
@@ -29,6 +30,8 @@ export function Finder() {
   const [step, setStep] = useState(1);
   const [doc, setDoc] = useState('cni');
   const [ph, setPh] = useState('idle');
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
   const [relay, setRelay] = useState(0);
   const [reward, setReward] = useState<string | null>(null);
   const [code] = useState(() => String(1000 + Math.floor(Math.random() * 9000)));
@@ -58,17 +61,23 @@ export function Finder() {
   return (
     <Screen title={step === 1 ? t('f1') : t('f2')} step={step} onBack={() => (step === 1 ? go('home') : setStep(1))}
       footer={step === 1 ? (
-        ph === 'idle' ? <Btn v="gold" icon={Camera} onClick={() => setPh('scan')}>{t('shoot')}</Btn>
+        ph === 'idle' ? <><input ref={photoInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; setPhotoUrl(URL.createObjectURL(file)); setPh('scan'); }} /><Btn v="gold" icon={Camera} onClick={() => photoInput.current?.click()}>{t('shoot')}</Btn></>
           : ph === 'scan' ? <Btn v="gold" disabled icon={Loader2}>{t('scanning')}</Btn>
-            : <div className="flex gap-3"><Btn v="outline" className="flex-1" onClick={() => setPh('idle')}>{t('retake')}</Btn><Btn v="gold" className="flex-[1.4]" onClick={() => setStep(2)}>{t('next')}</Btn></div>
+            : <div className="flex gap-3"><Btn v="outline" className="flex-1" onClick={() => { setPh('idle'); setPhotoUrl(null); }}>{t('retake')}</Btn><Btn v="gold" className="flex-[1.4]" onClick={() => setStep(2)}>{t('next')}</Btn></div>
       ) : <Btn v="gold" disabled={reward === null} onClick={confirm}>{t('next')}</Btn>}>
       {step === 1 ? (
         <>
-          <div className="flex rounded-xl bg-white border border-line p-1 gap-1">
-            {['cni', 'pass'].map((k) => <button key={k} onClick={() => setDoc(k)} aria-pressed={doc === k} className={cx('flex-1 h-11 rounded-lg text-sm font-bold', doc === k ? 'bg-baobab text-white' : 'text-slate2')}>{t(k === 'cni' ? 'cni' : 'pass')}</button>)}
+          <div>
+            <label htmlFor="finder-document-type" className="block text-sm font-bold mb-1.5">Type de pièce</label>
+            <select id="finder-document-type" className="fld" value={doc} onChange={(event) => setDoc(event.target.value)}>
+              <option value="cni">Carte Nationale d'Identité (CNI)</option>
+              <option value="pass">Passeport</option>
+            </select>
           </div>
           <div className="relative h-60 rounded-3xl bg-ink overflow-hidden grid place-items-center">
-            {ph === 'idle' ? <div className="text-center text-white/80 px-10"><CreditCard size={44} className="mx-auto mb-3" /><p className="text-sm">{t('frameHint')}</p></div> : <div className="w-[88%]"><Cni blur={ph === 'done'} doc={doc} /></div>}
+            {ph === 'idle' ? <div className="text-center text-white/80 px-10"><CreditCard size={44} className="mx-auto mb-3" /><p className="text-sm">{t('frameHint')}</p></div>
+              : photoUrl ? <img src={photoUrl} alt="Pièce photographiée" className="absolute inset-0 h-full w-full object-contain bg-slate-900" />
+                : <div className="w-[88%]"><Cni blur={ph === 'done'} doc={doc} /></div>}
             {corners.map((c) => <i key={c} className={cx('absolute h-9 w-9 border-teranga', c)} />)}
             {ph === 'scan' && <i className="absolute left-4 right-4 h-0.5 bg-teranga shadow-scan animate-scan" />}
           </div>
@@ -83,7 +92,8 @@ export function Finder() {
       ) : (
         <>
           <p className="text-slate2 text-sm">{t('f2s')}</p>
-          <div className="space-y-2">{NEAR.map((r, i) => <Choice compact key={r.name} on={relay === i} onClick={() => setRelay(i)} icon={Store} title={r.name} sub={<span className="inline-flex items-center gap-1"><MapPin size={13} />{`à ${r.dist}`}</span>} />)}</div>
+          <RelayMap list={NEAR} sel={relay} onSel={setRelay} route />
+          <div className="grid grid-cols-1 gap-2">{NEAR.map((r, i) => <Choice compact key={r.name} on={relay === i} onClick={() => setRelay(i)} icon={Store} title={r.name} sub={<span className="inline-flex items-center gap-1"><MapPin size={13} />{`à ${r.dist}`}</span>} />)}</div>
           <h2 className="font-extrabold pt-1">{t('rewT')}</h2>
           <div className="space-y-2">
             <Choice on={reward === 'prime'} onClick={() => setReward('prime')} icon={Banknote} title={t('rewA')} sub={t('rewAs')} />

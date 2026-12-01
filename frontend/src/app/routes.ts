@@ -16,11 +16,14 @@ export const ROUTES: Record<ScreenKey, { path: string; mode: Mode }> = {
   shopScan: { path: '/boutique/scan', mode: 'shop' },
   shopA: { path: '/boutique/depot', mode: 'shop' },
   shopB: { path: '/boutique/retrait', mode: 'shop' },
+  shopOptions: { path: '/boutique/options', mode: 'shop' },
+  adminLogin: { path: '/admin/connexion', mode: 'none' },
   a_dash: { path: '/admin', mode: 'admin' },
   a_pay: { path: '/admin/paiements', mode: 'admin' },
   a_proofs: { path: '/admin/justificatifs', mode: 'admin' },
   a_map: { path: '/admin/carte', mode: 'admin' },
   a_payouts: { path: '/admin/versements', mode: 'admin' },
+  a_options: { path: '/admin/options', mode: 'admin' },
 };
 
 export const HOME_OF = { none: 'roles', cit: 'home', shop: 'shopHome', admin: 'a_dash' } as const;

@@ -1,4 +1,4 @@
-import { Check, ChevronRight, ShieldCheck, Store, User } from 'lucide-react';
+import { Check, ChevronRight, Store, User } from 'lucide-react';
 import { useA, useVk } from '@/context/AppContext';
 import { Card } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
@@ -7,8 +7,7 @@ export function Roles() {
   const { t, chooseRole } = useA(); useVk('roles');
   const R = [
     ['cit', User, 'Citoyen', 'Cherche sa pièce ou dépose une pièce trouvée.', ['Recherche privée et double verrou', 'Preuve de paiement et Pass', 'Carte des Points Relais']],
-    ['shop', Store, 'Boutiquier', 'Tient un Point Relais de quartier.', ['Reçoit et enregistre les enveloppes', 'Contrôle le visage au retrait', 'Gagne 500 FCFA par retrait']],
-    ['admin', ShieldCheck, 'Administrateur', 'Pilote le service pour toute l\'équipe.', ['Valide paiements et justificatifs', 'Suit les Points Relais sur la carte', 'Prépare les versements de la semaine']],
+    ['shop', Store, 'Responsable de Point Relais', 'Gère un Point Relais de quartier.', ['Reçoit les pièces et prépare les enveloppes GISNA', 'Contrôle le visage au retrait', 'Gagne 500 FCFA par retrait']],
   ] as const;
   return (
     <Screen>

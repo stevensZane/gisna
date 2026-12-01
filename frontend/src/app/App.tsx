@@ -16,10 +16,13 @@ import ShopHome from '@/pages/shop/ShopHome';
 import ShopScan from '@/pages/shop/ShopScan';
 import ShopA from '@/pages/shop/ShopA';
 import ShopB from '@/pages/shop/ShopB';
+import ShopOptions from '@/pages/shop/ShopOptions';
+import AdminLogin from '@/pages/admin/AdminLogin';
 import ADash from '@/pages/admin/ADash';
 import { APay, AProofs } from '@/pages/admin/Queue';
 import AMap from '@/pages/admin/AMap';
 import APayouts from '@/pages/admin/APayouts';
+import AdminOptions from '@/pages/admin/AdminOptions';
 
 export default function App() {
   return (
@@ -40,11 +43,14 @@ export default function App() {
           <Route path={ROUTES.shopScan.path} element={<ShopScan />} />
           <Route path={ROUTES.shopA.path} element={<ShopA />} />
           <Route path={ROUTES.shopB.path} element={<ShopB />} />
+          <Route path={ROUTES.shopOptions.path} element={<ShopOptions />} />
+          <Route path={ROUTES.adminLogin.path} element={<AdminLogin />} />
           <Route path={ROUTES.a_dash.path} element={<ADash />} />
           <Route path={ROUTES.a_pay.path} element={<APay />} />
           <Route path={ROUTES.a_proofs.path} element={<AProofs />} />
           <Route path={ROUTES.a_map.path} element={<AMap />} />
           <Route path={ROUTES.a_payouts.path} element={<APayouts />} />
+          <Route path={ROUTES.a_options.path} element={<AdminOptions />} />
           <Route path="*" element={<Roles />} />
         </Routes>
       </Shell>

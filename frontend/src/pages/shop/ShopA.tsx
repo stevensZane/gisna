@@ -1,26 +1,73 @@
 import { useState } from 'react';
-import { Camera, CheckCircle2, Package, Receipt } from 'lucide-react';
+import { CheckCircle2, Package, ScanLine } from 'lucide-react';
 import { ENV, RELAYS } from '@/data/relays';
 import { useA, useVk } from '@/context/AppContext';
-import { Btn, Card, Row } from '@/components/ui/kit';
+import { Btn, Card, Label } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 
+const depositCodeFromScan = (value: string) => value.trim().replace(/^GISNA:DEPOT:/, '');
+
 export function ShopA() {
-  const { t, go, deposit, validateDeposit } = useA(); useVk('shopA');
-  const [photo, setPhoto] = useState(false);
+  const { t, go, deposit, validateDeposit } = useA();
+  useVk('shopA');
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
   const [done, setDone] = useState(false);
-  const now = new Date().toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+  const recordDeposit = () => {
+    const enteredCode = depositCodeFromScan(code);
+    if (!validateDeposit(enteredCode)) {
+      setError(
+        deposit?.status === 'secured'
+          ? 'Cette pièce est déjà enregistrée dans le stock.'
+          : deposit?.status === 'returned'
+            ? 'Cette pièce a déjà été remise à son propriétaire.'
+            : 'Aucune pièce en attente ne correspond à ce code.',
+      );
+      return;
+    }
+    setCode(enteredCode);
+    setError('');
+    setDone(true);
+  };
+
   if (done) return (
-    <Screen title={null} footer={<Btn onClick={() => go('shopHome')}>{t('backShop')}</Btn>}>
-      <div className="text-center pt-6 space-y-3"><div className="mx-auto h-20 w-20 rounded-full bg-baobab text-white grid place-items-center"><Receipt size={38} /></div><h1 className="text-2xl font-extrabold">{t('receipt')}</h1></div>
-      <Card className="py-1.5"><Row k={t('rNum')} v={ENV} /><Row k={t('rDate')} v={now} /><Row k={t('relayL')} v={RELAYS[1].name} /><Row k={t('rStat')} v={t('inStock')} /></Card>
+    <Screen title={t('shopReceiveTitle')} footer={<Btn onClick={() => go('shopScan')}>{t('shopNewOperation')}</Btn>}>
+      <div className="text-center pt-5 space-y-3">
+        <span className="mx-auto h-16 w-16 rounded-full bg-baobab text-white grid place-items-center"><CheckCircle2 size={34} /></span>
+        <h1 className="text-2xl font-extrabold">{t('shopStoredTitle')}</h1>
+        <p className="text-sm text-slate2">{t('shopStoredHint')}</p>
+      </div>
+      <Card className="space-y-2">
+        <p className="text-xs font-bold text-slate2">{t('depCodeS')}</p>
+        <p className="text-3xl font-black tracking-[0.18em] tabular-nums">{code}</p>
+        <p className="border-t border-line pt-3 text-sm font-bold">{ENV} · {RELAYS[1].name}</p>
+      </Card>
     </Screen>
   );
+
   return (
-    <Screen title={t('recv', ENV.replace('-', '\u2011'))} onBack={() => go('shopScan')} footer={<Btn icon={CheckCircle2} disabled={!photo} onClick={() => { validateDeposit(); setDone(true); }}>{t('validDep')}</Btn>}>
-      <Card className="text-center py-5"><p className="text-sm font-bold text-slate2">{t('depCodeS')}</p><p className="text-5xl font-black tracking-[0.2em] pl-[0.2em] mt-1 tabular-nums">{deposit?.code || '4719'}</p></Card>
-      {photo ? <Card className="flex items-center gap-3 bg-baobab/5 border-baobab/30 animate-fade"><span className="h-16 w-16 rounded-xl bg-slate-300 grid place-items-center"><Package size={30} className="text-slate-500" /></span><p className="font-bold text-baobab flex-1">{t('photoOk')}</p><CheckCircle2 className="text-baobab" /></Card>
-        : <Btn v="outline" icon={Camera} className="h-20 text-lg" onClick={() => setPhoto(true)}>{t('photoBtn')}</Btn>}
+    <Screen title={t('shopReceiveTitle')} onBack={() => go('shopScan')} footer={<Btn icon={Package} disabled={!code.trim()} onClick={recordDeposit}>{t('shopStoreButton')}</Btn>}>
+      <p className="text-sm text-slate2">{t('shopReceiveHint')}</p>
+      <Card className="space-y-3">
+        <div className="relative h-40 rounded-2xl bg-ink overflow-hidden grid place-items-center">
+          <ScanLine size={68} className="text-white/35" />
+          <i className="absolute left-6 right-6 h-0.5 bg-teranga shadow-scan animate-scan" />
+          {['top-3 left-3 border-t-4 border-l-4 rounded-tl-xl', 'top-3 right-3 border-t-4 border-r-4 rounded-tr-xl', 'bottom-3 left-3 border-b-4 border-l-4 rounded-bl-xl', 'bottom-3 right-3 border-b-4 border-r-4 rounded-br-xl'].map((corner) => <i key={corner} className={`absolute h-8 w-8 border-teranga ${corner}`} />)}
+        </div>
+        <button type="button" disabled={!deposit?.code} onClick={() => { setCode(deposit?.code || ''); setError(''); }} className="w-full h-11 rounded-xl border border-line bg-white text-sm font-bold text-baobab disabled:opacity-50">
+          {t('shopDemoScan')}
+        </button>
+        <div>
+          <Label>{t('depCodeS')}</Label>
+          <input className="fld text-center text-2xl font-extrabold tracking-[0.25em]" inputMode="numeric" autoComplete="off" value={code} onChange={(event) => { setCode(event.target.value.trim().slice(0, 32)); setError(''); }} />
+        </div>
+      </Card>
+      <Card className="flex items-start gap-3 bg-baobab/5">
+        <Package size={20} className="text-baobab shrink-0 mt-0.5" />
+        <p className="text-sm text-slate2">{t('shopEnvelopeNote')}</p>
+      </Card>
+      {error && <p role="alert" className="text-sm font-semibold text-coral">{error}</p>}
     </Screen>
   );
 }

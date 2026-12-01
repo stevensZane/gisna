@@ -29,11 +29,11 @@ const PAYMENTS: Payment[] = [
 ];
 const PROOFS: Proof[] = [
   { id: 'j1', name: 'Awa Ndiaye', type: 'Ancienne photo de la pièce', nin: '8841', status: 'pending' },
-  { id: 'j2', name: 'Cheikh Ba', type: 'Déclaration de perte légalisée', nin: '0276', status: 'pending' },
+  { id: 'j2', name: 'Cheikh Ba', type: 'Selfie de vérification', nin: '0276', status: 'pending' },
 ];
 const PAYOUTS: Payout[] = [
-  { id: 'o1', who: 'Multiservice Liberté 6', role: 'Boutiquier', via: 'Wave', amount: 1000, paid: false },
-  { id: 'o2', who: 'Boutique Teranga Multiservices', role: 'Boutiquier', via: 'Orange Money', amount: 500, paid: false },
+  { id: 'o1', who: 'Multiservice Liberté 6', role: 'Responsable de Point Relais', via: 'Wave', amount: 1000, paid: false },
+  { id: 'o2', who: 'Boutique Teranga Multiservices', role: 'Responsable de Point Relais', via: 'Orange Money', amount: 500, paid: false },
   { id: 'o3', who: 'Aminata Diop', role: 'Trouveur', via: 'Wave', amount: 1000, paid: false },
 ];
 
@@ -115,11 +115,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (authed) {
-      if (pathname === '/') go(HOME_OF[role === 'none' ? 'cit' : role]);
+      if (pathname === '/' || scr === 'adminLogin') go(HOME_OF[role === 'none' ? 'cit' : role]);
       const targetMode = ROUTES[scr].mode;
       if (targetMode !== 'none' && targetMode !== role) go(HOME_OF[role === 'none' ? 'cit' : role]);
     } else if (pathname === '/' && role !== 'none') {
       go('otp');
+    } else if (ROUTES[scr].mode === 'admin') {
+      go('adminLogin');
     } else if (pathname !== '/' && ROUTES[scr].mode !== 'none') {
       go(role === 'none' ? 'roles' : 'otp');
     }
@@ -134,7 +136,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const go = (s: ScreenKey) => nav(ROUTES[s].path);
   const flash = (m: string) => { setToast(m); clearTimeout(tt.current); tt.current = setTimeout(() => setToast(null), 3000); };
   const start = (r: ScreenKey) => { if (authed) go(r); else { setNext(r); go('otp'); } };
-  const chooseRole = (m: Exclude<Mode, 'none'>) => {
+  const chooseRole = (m: Exclude<Mode, 'none' | 'admin'>) => {
     setRole(m);
     setNext(HOME_OF[m]);
     localStorage.setItem('gisna-role', m);
@@ -145,6 +147,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setAuthed(true);
     localStorage.setItem('gisna-authed', 'true');
     go(next === 'otp' ? HOME_OF[role === 'none' ? 'cit' : role] : next);
+  };
+  const onAdminAuth = () => {
+    setRole('admin');
+    setAuthed(true);
+    localStorage.setItem('gisna-role', 'admin');
+    localStorage.setItem('gisna-authed', 'true');
+    go('a_dash');
   };
   const logout = () => {
     setAuthed(false);
@@ -165,23 +174,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     vt.current = setTimeout(() => setVoice(null), 6500);
   };
   const withdraw = (m: string) => { setTxs((x) => [{ k: 'wd', a: -wallet, m }, ...x]); setWallet(0); flash(`${t('tx_wd')} ${m}`); };
-  const validateDeposit = () => {
+  const validateDeposit = (code: string) => {
+    if (!deposit || deposit.status !== 'pending' || deposit.code !== code) return false;
     setStock((s) => s + 1); setCount((c) => c + 1);
-    setDeposit((d) => (d ? { ...d, status: 'secured' } : d));
+    setDeposit({ ...deposit, status: 'secured' });
+    flash('Pièce enregistrée et placée dans une enveloppe GISNA');
+    return true;
   };
-  const closeRetrait = () => {
+  const closeRetrait = (code: string) => {
+    if (!deposit || deposit.status !== 'secured' || deposit.code !== code) return false;
     setShopWallet((w) => w + 500); setStock((s) => Math.max(0, s - 1));
     setRecovery((r) => (r ? { ...r, status: 'done' } : r));
-    if (deposit && deposit.status === 'secured') {
-      setDeposit({ ...deposit, status: 'returned' });
-      if (deposit.reward === 'prime') { setWallet((w) => w + 1000); setTxs((x) => [{ k: 'prime', a: 1000 }, ...x]); } else setPts((p) => p + 100);
-    }
+    setDeposit({ ...deposit, status: 'returned' });
+    if (deposit.reward === 'prime') { setWallet((w) => w + 1000); setTxs((x) => [{ k: 'prime', a: 1000 }, ...x]); } else setPts((p) => p + 100);
     setRecovery((r) => r ? {
       ...r,
       status: 'done',
       recoveredAt: new Date().toISOString(),
       deletionAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
     } : r);
+    flash('Remise confirmée. Le stock et le Wallet ont été mis à jour.');
+    return true;
   };
   const setTheme = (m: Theme) => setThemeState(m);
   const openMap = (i: number, r = false) => { setMapSel(i); setMapRoute(r); go('map'); };
@@ -199,7 +212,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const togglePaid = (id: string) => setPayouts((l) => l.map((p) => (p.id === id ? { ...p, paid: true } : p)));
 
   const A: AppCtx = {
-    t, lang, theme, scr, go, flash, start, authed, role, phone, displayName, setPhone, setDisplayName, setLang, onAuth, logout, requestAccountRecovery, chooseRole, wallet, pts, txs, deposit, setDeposit, recovery, setRecovery,
+    t, lang, theme, scr, go, flash, start, authed, role, phone, displayName, setPhone, setDisplayName, setLang, onAuth, onAdminAuth, logout, requestAccountRecovery, chooseRole, wallet, pts, txs, deposit, setDeposit, recovery, setRecovery,
     stock, shopWallet, count, setVk, withdraw, validateDeposit, closeRetrait, mapSel, setMapSel, mapRoute, setMapRoute, openMap,
     relays, payments, proofs, payouts, addPayment: upsert(setPayments), addProof: upsert(setProofs), decide, validateShop,
     togglePaid, setTheme,

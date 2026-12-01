@@ -7,7 +7,7 @@ export default {
     extend: {
       colors,
       boxShadow: { scan: `0 0 14px ${colors.teranga.DEFAULT}` },
-      fontFamily: { sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'] },
+      fontFamily: { sans: ['Inter', 'SF Pro Text', 'Segoe UI', 'system-ui', 'sans-serif'] },
       keyframes: {
         scan: { '0%,100%': { top: '10%' }, '50%': { top: '88%' } },
         fade: { from: { opacity: '0', transform: 'translateY(6px)' }, to: { opacity: '1', transform: 'none' } },

@@ -19,8 +19,8 @@ export const Screen = ({ title, onBack, step, footer, children }: ScreenProps) =
     <div className="flex-1 flex flex-col min-h-0 relative">
       {(title || onBack) && (
         <div className="px-5 pt-4 pb-2 flex items-start gap-3">
-          {onBack && <button aria-label={t('back')} onClick={onBack} className="h-12 w-12 shrink-0 rounded-full bg-white border border-line grid place-items-center active:scale-95"><ArrowLeft size={22} /></button>}
-          <div className="flex-1 min-w-0 pt-1"><h1 className="text-xl font-extrabold tracking-tight leading-tight">{title}</h1>{step && <Steps n={step} />}</div>
+          {onBack && <button aria-label={t('back')} onClick={onBack} className="h-10 w-10 shrink-0 rounded-full bg-white border border-line grid place-items-center active:scale-95"><ArrowLeft size={20} /></button>}
+          <div className="flex-1 min-w-0 pt-1"><h1 className="text-[20px] font-semibold tracking-tight leading-tight">{title}</h1>{step && <Steps n={step} />}</div>
         </div>
       )}
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 pb-5 pt-2 space-y-4">{children}</div>

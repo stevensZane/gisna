@@ -5,8 +5,8 @@ export type Theme = 'light' | 'dark';
 export type Mode = 'none' | 'cit' | 'shop' | 'admin';
 export type ScreenKey =
   | 'roles' | 'home' | 'map' | 'payWait' | 'otp' | 'finder' | 'owner' | 'pass' | 'pieces' | 'profile'
-  | 'shopHome' | 'shopScan' | 'shopA' | 'shopB'
-  | 'a_dash' | 'a_pay' | 'a_proofs' | 'a_map' | 'a_payouts';
+  | 'shopHome' | 'shopScan' | 'shopA' | 'shopB' | 'shopOptions'
+  | 'adminLogin' | 'a_dash' | 'a_pay' | 'a_proofs' | 'a_map' | 'a_payouts' | 'a_options';
 
 export type Status = 'pending' | 'ok' | 'ko';
 
@@ -30,13 +30,13 @@ export interface AppCtx {
   lang: Lang; theme: Theme; scr: ScreenKey;
   go: (s: ScreenKey) => void; flash: (m: string) => void; start: (r: ScreenKey) => void;
   authed: boolean; role: Mode; phone: string; displayName: string; setPhone: (v: string) => void; setDisplayName: (v: string) => void;
-  onAuth: () => void; logout: () => void;
-  chooseRole: (m: Exclude<Mode, 'none'>) => void;
+  onAuth: () => void; onAdminAuth: () => void; logout: () => void;
+  chooseRole: (m: Exclude<Mode, 'none' | 'admin'>) => void;
   wallet: number; pts: number; txs: Tx[];
   deposit: Deposit | null; setDeposit: (d: Deposit | null | ((d: Deposit | null) => Deposit | null)) => void;
   recovery: Recovery | null; setRecovery: (r: Recovery | null | ((r: Recovery | null) => Recovery | null)) => void;
   stock: number; shopWallet: number; count: number; setVk: (k: string) => void;
-  withdraw: (m: string) => void; validateDeposit: () => void; closeRetrait: () => void;
+  withdraw: (m: string) => void; validateDeposit: (code: string) => boolean; closeRetrait: (code: string) => boolean;
   mapSel: number; setMapSel: (i: number) => void; mapRoute: boolean; setMapRoute: (b: boolean) => void;
   openMap: (i: number, r?: boolean) => void;
   relays: Relay[]; payments: Payment[]; proofs: Proof[]; payouts: Payout[];

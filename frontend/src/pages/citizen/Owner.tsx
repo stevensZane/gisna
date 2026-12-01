@@ -18,6 +18,7 @@ export function Owner() {
   const [paying, setPaying] = useState(false);
   const [shot, setShot] = useState('none');
   const [ref, setRef] = useState('');
+  const [disambiguated, setDisambiguated] = useState(false);
   const match = f.zone === 'Liberté 6';
   const set = (k: string) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   useVk('owner' + step);
@@ -31,7 +32,11 @@ export function Owner() {
       setRecovery({ code: String(100000 + Math.floor(Math.random() * 900000)), env: ENV, status: 'awaiting' }); go('payWait');
     }, 900);
   };
-  const back = () => (step === 1 ? go('home') : setStep(step === 3 ? 2 : 1));
+  const back = () => {
+    if (step === 1) go('home');
+    else if (step === 2) { setDisambiguated(false); setStep(1); }
+    else setStep(2);
+  };
 
   if (step === 1) return (
     <Screen title={t('oTitle')} step={1} onBack={back} footer={<Btn icon={Search} disabled={!f.fn || !f.ln || !f.dob || !f.date} onClick={() => setStep(2)}>{t('searchBtn')}</Btn>}>
@@ -48,13 +53,14 @@ export function Owner() {
 
   if (step === 2) return (
     <Screen title={t('oTitle')} step={2} onBack={back}
-      footer={match ? <Btn icon={ChevronRight} onClick={() => setStep(3)}>{t('claim')}</Btn> : <Btn v="outline" onClick={() => setStep(1)}>{t('editS')}</Btn>}>
+      footer={match ? <Btn icon={ChevronRight} onClick={() => disambiguated ? setStep(3) : setDisambiguated(true)}>{disambiguated ? t('claim') : 'Préciser ma correspondance'}</Btn> : <Btn v="outline" onClick={() => setStep(1)}>{t('editS')}</Btn>}>
       {match ? (
         <Card className="border-2 border-baobab bg-baobab/5 text-center py-8 space-y-3 animate-fade">
           <div className="mx-auto h-16 w-16 rounded-full bg-baobab text-white grid place-items-center"><ShieldCheck size={34} /></div>
-          <h2 className="text-2xl font-extrabold text-baobab">{t('good')}</h2>
-          <p className="font-medium px-1">{t('goodTxt')}</p>
-          <p className="text-sm text-slate2 flex items-center justify-center gap-1.5"><EyeOff size={16} />{t('noPic')}</p>
+          <h2 className="text-2xl font-extrabold text-baobab">{disambiguated ? t('good') : 'Plusieurs correspondances possibles'}</h2>
+          <p className="font-medium px-1">{disambiguated ? t('goodTxt') : 'Nous avons trouvé plusieurs pièces proches de votre recherche. Faites une précision pour confirmer la bonne personne.'}</p>
+          {!disambiguated && <div className="text-left pt-2"><Label>Date de naissance</Label><input type="date" className="fld" value={f.dob} onChange={set('dob')} /></div>}
+          {disambiguated && <p className="text-sm text-slate2 flex items-center justify-center gap-1.5"><EyeOff size={16} />{t('noPic')}</p>}
         </Card>
       ) : (
         <Card className="text-center py-8 space-y-3 animate-fade">

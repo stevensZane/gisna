@@ -1,33 +1,31 @@
-# GISNA — Description complète de l’application
+# GISNA — Description de l’application et parcours utilisateurs
 
-Ce document sert de guide de reprise pour toute personne ou IA prenant en charge le projet. Il décrit l’application telle qu’elle existe actuellement dans le dépôt.
+Ce document décrit GISNA, ses parcours métier et leur état dans le frontend actuel. Il sert de référence pour reprendre le projet et préparer son raccordement à un backend. **Le frontend reste une démonstration locale : il n’y a pas encore de backend, d’authentification réelle, de paiement réel ni de lecture réelle des QR codes.**
 
-## 1. Objectif du produit
+## 1. Présentation du produit
 
-GISNA est une application PWA mobile destinée à aider à retrouver des pièces d’identité perdues au Sénégal de façon sécurisée et discrète.
+GISNA est une application mobile/PWA qui facilite la restitution sécurisée et discrète des pièces d’identité perdues au Sénégal. Le service met en relation :
 
-Le parcours repose sur trois profils :
+- le **citoyen trouveur**, qui signale une pièce et la dépose dans un Point Relais ;
+- le **citoyen propriétaire**, qui recherche sa pièce et la récupère après vérification ;
+- le **responsable de Point Relais**, qui sécurise physiquement la pièce et la remet à la bonne personne ;
+- l’**administrateur**, qui supervise les paiements, justificatifs, relais et versements.
 
-- **Citoyen** : rechercher une pièce perdue, signaler une pièce trouvée, suivre les dépôts, payer les frais de récupération et consulter son Pass.
-- **Boutiquier** : gérer les dépôts et retraits des enveloppes depuis un Point Relais.
-- **Administrateur** : superviser les paiements, justificatifs, Points Relais et versements.
+La pièce est remise **nue par le trouveur** au Point Relais. Le responsable la place ensuite dans une enveloppe GISNA et la conserve jusqu’au retrait.
 
-Le domaine métier principal est la mise en relation privée entre un propriétaire de pièce d’identité et un trouveur, via des boutiques multiservices partenaires appelées Points Relais.
+## 2. État de la version actuelle
 
-## 2. Technologies utilisées
+- Application React 18, TypeScript, Vite, Tailwind CSS et React Router.
+- PWA configurée avec `vite-plugin-pwa` et Workbox.
+- Les données et actions métier sont locales au navigateur, principalement dans `src/context/AppContext.tsx`.
+- Certaines données de démonstration sont persistées dans `localStorage`; ce stockage ne remplace ni une base de données ni une synchronisation entre appareils.
+- Les écrans caméra, lecture de code, paiement, envoi d’OTP et vérification d’identité sont des simulations ou des étapes manuelles.
+- La carte est schématique et utilise des Points Relais de démonstration.
+- Les couleurs sont centralisées dans `src/config/colors.ts`. Les composants partagés sont dans `src/components/ui/`.
 
-- React 18
-- TypeScript
-- Vite
-- React Router DOM
-- Tailwind CSS
-- lucide-react
-- vite-plugin-pwa / Workbox
-- QRCode Generator
+### Démarrer et vérifier
 
-Le frontend se lance avec `npm run dev` sur `http://localhost:5173` en développement.
-
-Commandes principales :
+Depuis `frontend/` :
 
 ```bash
 npm install
@@ -37,459 +35,176 @@ npm run build
 npm run preview
 ```
 
-La commande `npm run build` exécute le typecheck puis construit l’application PWA.
+Le build effectue le contrôle TypeScript puis produit l’application et son service worker.
 
-## 3. Structure du projet
+## 3. Organisation technique
 
 ```text
 src/
-  app/
-    App.tsx          Configuration des routes React
-    routes.ts        Table centrale des écrans, chemins et rôles
+  app/            App.tsx (routes), routes.ts (écrans, URL, profils)
   components/
-    layout/          Coque générale, navigation, onglets administrateur
-    map/             Carte schématique des Points Relais
-    ui/              Composants génériques : boutons, cartes, écran, logo, verrou
-  config/
-    colors.ts        Palette graphique centrale
-  context/
-    AppContext.tsx   État global temporaire et actions métier
-  data/
-    levels.ts        Niveaux Teranga
-    relays.ts        Points Relais de démonstration
-  i18n/
-    dict.ts          Libellés français/wolof
-  lib/
-    api.ts           Point d’entrée futur du backend
-    format.ts        Utilitaires d’affichage
+    layout/       coque de l’application et navigations par profil
+    map/          carte schématique des Points Relais
+    ui/           boutons, cartes, écrans, logo et états verrouillés
+  config/         palette GISNA
+  context/        état local et actions de démonstration
+  data/           Points Relais et niveaux Teranga de démonstration
+  i18n/           libellés français et wolof
+  lib/            formatage et point d’entrée API futur
   pages/
-    Roles.tsx        Sélection initiale du rôle
-    citizen/         Parcours citoyen
-    shop/            Parcours boutiquier
-    admin/           Parcours administrateur
-  types/
-    index.ts         Types, modèles et contrat du contexte
+    citizen/      parcours citoyen
+    shop/         parcours responsable de Point Relais
+    admin/        parcours administrateur
+  types/          modèles et contrat du contexte applicatif
 ```
 
-## 4. Architecture actuelle
+Les routes sont centralisées dans `src/app/routes.ts`.
 
-### Routes
+| Profil | Routes principales |
+|---|---|
+| Citoyen | `/accueil`, `/carte`, `/connexion`, `/trouveur`, `/proprietaire`, `/paiement`, `/pass`, `/pieces`, `/profil` |
+| Responsable de Point Relais | `/boutique`, `/boutique/scan`, `/boutique/depot`, `/boutique/retrait`, `/boutique/options` |
+| Administrateur | `/admin/connexion`, `/admin`, `/admin/paiements`, `/admin/justificatifs`, `/admin/carte`, `/admin/versements`, `/admin/options` |
 
-Les routes sont centralisées dans `src/app/routes.ts`. Chaque écran possède :
+Les écrans `/boutique/depot` et `/boutique/retrait` sont des étapes opérationnelles internes accessibles depuis **Opérations**; ce ne sont pas des onglets persistants. La navigation du responsable comprend Accueil, Opérations et Options. Le citoyen dispose des onglets Accueil, Carte, Mes Pièces et Profil / Teranga.
 
-- une clé TypeScript
-- un chemin URL
-- un mode/rôle associé
-
-Routes citoyennes :
-
-- `/accueil`
-- `/carte`
-- `/connexion`
-- `/trouveur`
-- `/proprietaire`
-- `/paiement`
-- `/pass`
-- `/pieces`
-- `/profil`
-
-Routes boutiquier :
-
-- `/boutique`
-- `/boutique/scan`
-- `/boutique/depot`
-- `/boutique/retrait`
-
-Routes administrateur :
-
-- `/admin`
-- `/admin/paiements`
-- `/admin/justificatifs`
-- `/admin/carte`
-- `/admin/versements`
-
-La racine `/` affiche normalement l’onboarding de choix du rôle pour un nouvel utilisateur.
-
-### État global
-
-`src/context/AppContext.tsx` contient l’état applicatif et expose les actions à travers `useA()`. Il contient notamment :
-
-- la langue
-- le thème
-- le statut authentifié
-- le rôle
-- le téléphone
-- le Wallet citoyen
-- les points Teranga
-- les dépôts
-- les récupérations
-- les paiements
-- les justificatifs
-- les Points Relais
-- les versements
-- les transactions
-
-Il contient aussi des données locales simulant les futures données backend. Aucun serveur n’est encore requis pour les workflows actuels.
-
-## 5. Parcours utilisateur
+## 4. Parcours commun et connexion
 
 ### Première ouverture
 
-Lorsqu’un utilisateur arrive pour la première fois :
+1. La page d’accueil publique permet de choisir **Citoyen** ou **Responsable de Point Relais**.
+2. Le rôle choisi est mémorisé localement.
+3. L’utilisateur suit le parcours de connexion simulé puis est redirigé vers l’accueil de son profil.
+4. Aucun lien administrateur n’est affiché sur l’accueil public. L’accès de démonstration se fait directement par `/admin/connexion`.
 
-1. Il voit la page de choix du rôle.
-2. Il peut choisir Citoyen, Boutiquier ou Administrateur.
-3. Le rôle choisi est mémorisé.
-4. Il est envoyé vers la connexion/inscription correspondante.
+### Authentification de démonstration
 
-Les retours sont redirigés vers l’accueil correspondant au rôle authentifié.
+- Le parcours citoyen/responsable collecte un numéro puis simule le choix SMS/WhatsApp et la saisie d’un code.
+- Aucun OTP n’est envoyé et le backend ne vérifie pas l’identité.
+- L’accès administrateur utilise un PIN de démonstration (`123457`) dans le frontend.
+- Les contrôles de rôle et redirections sont côté client seulement : ils ne constituent pas une autorisation sécurisée.
 
-### Connexion
+**Ne pas utiliser ces mécanismes pour protéger des données ou opérations réelles.** En production, l’authentification, les rôles et les permissions doivent être vérifiés par le backend.
 
-Le parcours de connexion est actuellement un OTP simulé :
+## 5. Parcours citoyen
 
-- saisie du numéro avec indicatif sénégalais
-- choix WhatsApp ou SMS
-- saisie d’un code à quatre chiffres
-- validation locale
+### A. Trouver une pièce — déclaration par le trouveur
 
-Le code réel n’est pas envoyé par le backend : un code correctement composé de quatre chiffres déclenche actuellement l’authentification simulée.
+1. Depuis l’accueil, le citoyen choisit **J’ai trouvé une pièce**.
+2. Il sélectionne le type de pièce (CNI ou passeport), puis photographie la pièce.
+3. Le prototype simule le floutage des zones sensibles; il ne constitue pas un traitement sécurisé de l’image.
+4. Il visualise la carte et les Points Relais proches, puis sélectionne le relais où il remettra la pièce.
+5. Il choisit la gratification : prime de transport ou don citoyen en Points Teranga.
+6. L’application affiche un **code de dépôt** et les consignes. Le trouveur se présente au relais avec la pièce **nue**.
+7. Le responsable du Point Relais saisit ce code, met la pièce dans une enveloppe GISNA et la conserve.
 
-### Accès selon le rôle
+Dans le frontend, un seul dépôt de démonstration est suivi localement. Le contrôle par code et l’évolution des statuts existent, mais le relais et le dépôt ne sont pas encore des enregistrements backend.
 
-La redirection vérifie le rôle mémorisé et l’écran demandé. Un utilisateur authentifié ne doit pas pouvoir basculer librement vers une interface d’un autre rôle depuis l’interface utilisateur.
+### B. Rechercher une pièce — parcours du propriétaire
 
-Cette vérification côté frontend est uniquement une protection de navigation. Elle ne constitue pas une vraie autorisation serveur.
+1. Depuis l’accueil, le citoyen choisit **J’ai perdu ma pièce**.
+2. Il indique prénom, nom, date de naissance, zone approximative et date indicative de perte.
+3. Le système de démonstration simule une correspondance selon la zone.
+4. En cas de correspondance possible, le parcours demande une précision pour distinguer les homonymes (notamment la date de naissance). Aucune photo de pièce n’est affichée publiquement.
+5. Pour réclamer la pièce, le propriétaire saisit les quatre derniers chiffres du NIN et choisit un justificatif parmi les options affichées (ancienne photo de la pièce ou selfie de vérification).
+6. Il choisit Wave ou Orange Money, saisit une référence et ajoute une capture de paiement.
+7. La demande de paiement et le justificatif sont envoyés dans des files locales de démonstration pour validation administrateur.
+8. Après validation du paiement, le statut local permet d’accéder au Pass de récupération.
+9. Le propriétaire se rend au Point Relais avec le code ou le QR du dépôt. Le responsable retrouve l’enveloppe, vérifie physiquement son identité par rapport à la pièce originale, puis lui remet la pièce.
 
-## 6. Fonctionnalités citoyennes
+La **déclaration de perte n’est pas demandée** comme justificatif. Le contrôle d’identité est une consigne métier à effectuer physiquement au relais : le prototype ne vérifie pas les pièces d’identité.
 
-### Accueil citoyen
+### C. Paiement et Pass
 
-Propose deux actions principales :
+- Le montant affiché est de **2 500 FCFA**; Wave et Orange Money sont des moyens de démonstration.
+- La capture, la référence et la décision d’approbation ne sont pas contrôlées auprès des opérateurs.
+- Le Pass présente un code, un QR, le Point Relais, l’itinéraire et des consignes.
+- Le format du QR de démonstration est `GISNA:DEPOT:<code>`.
+- L’association réelle entre une recherche, un propriétaire, un paiement et le dépôt correspondant doit être faite côté backend. Le code de récupération local et le code d’un dépôt peuvent encore être distincts selon les données de démonstration.
 
-- rechercher une pièce perdue
-- signaler une pièce trouvée
+### D. Mes pièces, profil et paramètres
 
-Elle affiche également les informations réseau, le nombre de pièces sécurisées et permet d’accéder à la carte.
+**Mes Pièces** permet de consulter les statuts de dépôt et de récupération : à déposer, sécurisée, restituée, Pass prêt ou récupérée selon les données locales.
 
-### Recherche privée
+Le **Profil / Teranga** regroupe identité simplifiée, Wallet, historique de transactions et progression Teranga. Ses paramètres comprennent :
 
-Le citoyen peut saisir :
+- langue : français ou wolof ;
+- apparence : thème clair ou sombre ;
+- gestion du compte et déconnexion.
 
-- prénom
-- nom
-- date de naissance
-- zone approximative
-- date indicative
+Les préférences sont conservées dans le navigateur.
 
-L’application cherche une correspondance dans une donnée locale simulée. Elle ne publie ni photo ni données personnelles sur une liste publique.
+## 6. Parcours responsable de Point Relais
 
-Si une correspondance existe, le parcours propose ensuite :
+### Accueil et navigation
 
-1. verrouillage par les quatre derniers chiffres du NIN
-2. justificatif de perte
-3. selfie de vérification
-4. paiement séquestre
-5. génération du Pass de récupération
+L’accueil affiche le Point Relais actif, le nombre d’enveloppes en stock, le Wallet de démonstration et un accès aux opérations. La barre du bas contient :
 
-### Dépôt d’une pièce trouvée
+- **Accueil**
+- **Opérations**
+- **Options**
 
-Le citoyen trouveur peut :
+### Opération 1 : enregistrer une pièce reçue
 
-- photographier/simuler une pièce
-- masquer automatiquement les zones sensibles
-- choisir une zone
-- choisir une gratification
-- sélectionner un Point Relais
-- obtenir un code de dépôt
+1. Le trouveur remet la pièce nue au responsable.
+2. Le responsable choisit **Enregistrer une pièce reçue**.
+3. Il saisit le code de dépôt fourni par le trouveur. Le bouton de démonstration remplit le code local; aucun lecteur caméra réel n’est branché.
+4. Le frontend vérifie que le code correspond au dépôt local et que son statut est `pending`.
+5. Le responsable confirme la mise de la pièce dans une enveloppe GISNA et son stockage au relais.
+6. Le dépôt passe à `secured`; le stock local est mis à jour.
 
-Il peut sélectionner une prime de transport ou un don citoyen donnant des points Teranga.
+### Opération 2 : remettre une pièce à son propriétaire
 
-### Paiement
+1. Le propriétaire présente soit le code de dépôt, soit le QR code qui contient le même code.
+2. Le responsable choisit **Remettre une pièce**, puis saisit le code (ou utilise le remplissage de démonstration).
+3. Si le code correspond à une enveloppe en statut `secured`, le frontend affiche le dépôt retrouvé.
+4. Le responsable vérifie physiquement l’identité du propriétaire en la comparant à la pièce originale et confirme ce contrôle dans l’interface.
+5. Il confirme la remise. Le dépôt passe à `returned`; le stock et le Wallet de démonstration sont mis à jour.
+6. Un second retrait est refusé pour éviter une double remise/crédit.
 
-Le paiement de récupération est actuellement simulé :
+La case de vérification est une confirmation explicite du responsable, pas une vérification d’identité numérique. Le scanner affiché est visuel/simulé; la saisie manuelle reste disponible.
 
-- montant : 2 500 FCFA
-- moyens : Wave ou Orange Money
-- ajout d’une capture
-- saisie d’une référence
-- envoi pour validation
-- statut en attente, confirmé ou refusé
+### Options du Point Relais
 
-### Pass de récupération
+La page **Options** présente le compte connecté, le Point Relais et ses informations de démonstration, les préférences de langue et de thème ainsi que la déconnexion.
 
-Après confirmation, l’application propose un Pass contenant notamment :
+## 7. Parcours administrateur
 
-- un identifiant
-- un QR code
-- les informations du Point Relais
-- l’itinéraire
-- les consignes de sécurité
+L’administrateur accède directement à `/admin/connexion`; le portail n’est pas annoncé sur l’écran public. Le PIN de test est `123457`, vérifié côté frontend uniquement.
 
-Le pass permet au propriétaire d’être accompagné jusqu’au retrait de son enveloppe.
+Après connexion, la navigation donne accès à :
 
-### Mes pièces
+- **Tableau de bord** : indicateurs de stock, paiements et justificatifs à traiter, relais, versements et métriques de démonstration.
+- **Paiements** : consultation des preuves et approbation ou refus.
+- **Justificatifs** : consultation et approbation ou refus des justificatifs.
+- **Carte / Points Relais** : visualisation et validation des relais en attente.
+- **Versements** : suivi des sommes dues et marquage d’un versement comme payé.
+- **Options** : langue, apparence et déconnexion.
 
-Cette page fait apparaître les dépôts ou récupérations suivis par le compte citoyen :
+Toutes les listes et décisions sont locales. Le masquage du lien admin et le PIN de test ne sécurisent pas l’accès; le backend devra appliquer une authentification forte, des rôles et une journalisation des actions.
 
-- en attente de dépôt
-- sécurisée
-- restituée
-- prête à récupérer
-- récupérée
+## 8. Modèle métier et intégration backend future
 
-### Profil et paramètres
+Le frontend expose actuellement ses états/actions via `useA()` dans `src/context/AppContext.tsx`. Les types partagés sont dans `src/types/index.ts`; `src/lib/api.ts` est le point d’entrée prévu pour les échanges réseau. Conserver des opérations à entrées explicites (par exemple code de dépôt) facilite le remplacement des actions locales par des appels API.
 
-Le profil citoyen affiche :
+Le backend devra notamment relier explicitement :
 
-- identité simplifiée
-- numéro masqué
-- Wallet
-- historique des transactions
-- Points Teranga
-- niveaux et progression
-- langue
-- apparence
+- un utilisateur et son rôle ;
+- une déclaration de pièce et son code de dépôt ;
+- le dépôt, le Point Relais, l’enveloppe et son historique d’état ;
+- une recherche propriétaire et ses critères de distinction ;
+- le paiement, la preuve et la validation ;
+- le Pass/QR, qui doit référencer le **même code de dépôt** présenté au relais ;
+- la vérification d’identité et la remise, atomiques et non répétables ;
+- la gratification, le Wallet et les versements.
 
-Paramètres disponibles :
+Les opérations sensibles (validation, remise, crédit, déduplication, autorisation) doivent être autoritatives côté serveur. Les états du navigateur ne doivent pas être considérés comme fiables.
 
-- Français ou Wolof
-- mode clair ou mode sombre
+## 9. Évolutions nécessaires avant une mise en production
 
-La langue et le thème sont persistés dans le navigateur.
-
-## 7. Fonctionnalités boutiquier
-
-### Accueil Point Relais
-
-Affiche :
-
-- la boutique sélectionnée
-- son statut actif
-- l’action de scan
-- le stock d’enveloppes
-- le Wallet de la boutique
-
-### Scan
-
-Permet de simuler la lecture :
-
-- d’une enveloppe déposée
-- d’un Pass de récupération
-
-### Dépôt
-
-Le boutiquier peut :
-
-- enregistrer un numéro de dépôt
-- photographier l’enveloppe scellée
-- valider la mise en stock
-- obtenir un reçu numérique
-
-### Retrait
-
-Lors d’un retrait :
-
-- le pass est vérifié
-- l’enveloppe est remise au propriétaire
-- la transaction est clôturée
-- le Wallet de la boutique peut être crédité de 500 FCFA
-
-## 8. Fonctionnalités administrateur
-
-### Tableau de bord
-
-Présente :
-
-- le nombre d’enveloppes en stock
-- les paiements à valider
-- les justificatifs à valider
-- les Points Relais actifs
-- les indicateurs d’activité
-- les revenus et versements
-
-### Paiements
-
-Permet de consulter les preuves de paiement et de valider ou rejeter chaque transaction.
-
-### Justificatifs
-
-Permet de consulter les justificatifs de perte et de valider ou rejeter leur usage dans le processus de récupération.
-
-### Carte des Points Relais
-
-Affiche une carte schématique des relais avec les statuts actifs ou en validation.
-
-### Versements
-
-Présente les bénéficiaires à payer et permet de marquer un versement comme effectué.
-
-## 9. Internationalisation
-
-Le dictionnaire français/wolof se trouve dans `src/i18n/dict.ts`.
-
-Les libellés sont stockés sous la forme suivante :
-
-```ts
-cle: ['Français', 'Wolof']
-```
-
-Certains libellés peuvent être des fonctions pour injecter des valeurs dynamiques.
-
-Si une traduction Wolof n’existe pas, le français est conservé.
-
-## 10. Thèmes clair et sombre
-
-Le thème sélectionné est persisté dans `localStorage` sous `gisna-theme`.
-
-Il est appliqué à la racine HTML par :
-
-```ts
-document.documentElement.dataset.theme = theme;
-document.documentElement.style.colorScheme = theme;
-```
-
-Le mode sombre utilise des surcharges CSS globales pour les fonds blancs, fonds sable, texte, bordures et formulaire.
-
-Point d’attention : plusieurs composants peuvent encore contenir des couleurs non centralisées ou des contrastes à vérifier lors des prochaines étapes visuelles.
-
-## 11. Persistance actuelle
-
-Les données suivantes sont enregistrées dans le `localStorage` du navigateur :
-
-| Clé | Contenu |
-|---|---|
-| `gisna-role` | rôle sélectionné : none, cit, shop ou admin |
-| `gisna-authed` | booléen indiquant si l’utilisateur a terminé la connexion simulée |
-| `gisna-phone` | numéro saisi |
-| `gisna-name` | nom complet saisi après vérification |
-| `gisna-deposit` | suivi local du dépôt citoyen |
-| `gisna-recovery` | suivi local de la récupération et de sa date de suppression |
-| `gisna-lang` | fr ou wo |
-| `gisna-theme` | light ou dark |
-
-Ces valeurs permettent de conserver la session et les préférences après rechargement.
-
-**Important** : elles ne constituent pas une authentification sécurisée. Un utilisateur peut modifier ces valeurs depuis les outils développeur du navigateur.
-
-À terme, remplacer au minimum :
-
-- `gisna-authed` par une session ou un jeton sécurisé fourni par le backend
-- `gisna-role` par le rôle renvoyé et vérifié côté serveur
-- les données métier locales par des données récupérées depuis une API
-
-Ne jamais faire confiance au seul rôle présent dans `localStorage` pour autoriser une opération sensible.
-
-## 12. État visuel et responsive
-
-L’application est conçue comme une PWA mobile-first.
-
-Particularités :
-
-- viewport avec `viewport-fit=cover`
-- largeur proche d’un téléphone sur ordinateur
-- adaptation plein écran sur les petits téléphones
-- encoches prises en compte dans l’en-tête et la barre du bas
-- hauteur dynamique `100dvh`
-- suppression des barres de défilement décoratives
-- boutons adaptés au toucher
-
-Le cadre `.phone` se trouve dans `src/index.css`.
-
-L’interface utilise principalement :
-
-- coins arrondis
-- cartes blanches
-- vert Baobab pour les actions principales
-- orange Teranga pour les accents
-- fond Sable
-- bleu Nuit pour le texte principal
-
-Le logo fourni est actuellement chargé depuis `public/gisna-logo.png` par le composant `src/components/ui/Logo.tsx`.
-
-## 13. PWA
-
-La configuration PWA se trouve dans `vite.config.ts`.
-
-Elle génère :
-
-- un manifeste web
-- une icône 192 × 192
-- une icône 512 × 512
-- une icône maskable 512 × 512
-- un service worker
-- mise à jour automatique du service worker
-
-La PWA est configurée en mode écran autonome et en portrait.
-
-Elle utilise actuellement le mode hors ligne principalement pour conserver l’application installée et les données locales déjà chargées dans `localStorage`. Un affichage du profil indique la disponibilité réseau en temps réel. Le mode hors ligne actuel ne garantit pas encore la synchronisation d’une action créée hors réseau ; cette synchronisation devra être implémentée avec une file d’attente et le backend.
-
-## 14. Ancienne logique retirée
-
-Les éléments suivants ont été supprimés ou ne doivent plus être exposés :
-
-- barre supérieure permettant de changer artificiellement de rôle
-- bouton « Rôles », « Citoyen », « Boutiquier » ou « Admin » comme navigation libre
-- accès citoyen vers l’admin depuis le paiement pour simuler la validation
-- sélecteur vocal/language directement affiché sur l’accueil
-- boutons d’aide vocale sur l’accueil
-- textes principaux désignant le produit comme un prototype
-
-Les mécanismes internes temporaires peuvent rester dans le code pendant le développement, mais ils ne doivent pas être proposés comme fonctionnalité utilisateur finale.
-
-## 15. A faire pour passer en véritable production
-
-Priorités techniques :
-
-1. Ajouter un backend réel avec base de données et API.
-2. Remplacer l’OTP simulé par un service SMS/WhatsApp sécurisé.
-3. Ajouter des comptes, sessions ou jetons sécurisés.
-4. Vérifier les rôles et autorisations côté serveur.
-5. Ajouter une vraie gestion des pièces, dépôts, retraits, paiements et preuves.
-6. Protéger les données personnelles et les photos.
-7. Ajouter les permissions d’accès caméra et géolocalisation.
-8. Remplacer la carte schématique par une vraie carte.
-9. Ajouter une gestion de logs, erreurs, monitoring et reprise des opérations.
-10. Ajouter les tests unitaires, intégration et parcours end-to-end.
-11. Relire les traductions Wolof avec des locuteurs natifs.
-12. Ajouter une gestion complète du compte, déconnexion, récupération de compte et suppression des données.
-
-Priorités métier :
-
-- conformité légale liée aux données d’identité
-- chiffrement ou stockage contrôlé des pièces d’identité
-- traçabilité des dépôts et retraits
-- anti-fraude sur les paiements
-- vérification réelle des justificatifs
-- délai de rétention et suppression des données
-- responsabilités des Points Relais
-- politiques de contestation et de litige
-
-## 16. Convention pour reprendre le développement
-
-Lors d’une reprise ou d’une modification importante :
-
-- centraliser les routes dans `src/app/routes.ts`
-- conserver les écrans dans `src/pages/<rôle>/`
-- utiliser `useA()` pour l’état métier partagé
-- utiliser les composants de `src/components/ui/kit.tsx`
-- utiliser `Screen` pour les écrans avec en-tête, contenu déroulant et footer
-- conserver les couleurs dans `src/config/colors.ts`
-- ne pas créer une nouvelle source de persistance parallèle
-- ne pas exposer les rôles ou capacités via des boutons publics
-- tester les petits téléphones, grands écrans, thèmes clair/sombre et parcours par rôle
-
-## 17. Point d’entrée technique pour une nouvelle IA
-
-Commencer par lire :
-
-1. `src/app/routes.ts`
-2. `src/app/App.tsx`
-3. `src/context/AppContext.tsx`
-4. `src/types/index.ts`
-5. `src/pages/`
-6. `src/components/layout/Shell.tsx`
-7. `src/i18n/dict.ts`
-8. `src/index.css`
-
-Le plus important à comprendre est que l’application est actuellement fonctionnelle comme prototype PWA local. L’état, les rôles, l’authentification simulée et les données métier doivent être remplacés progressivement par une vraie API. Le frontend est cependant déjà organisé autour des parcours et contraintes du produit cible.
+- Ajouter API/backend, base de données, authentification réelle et autorisations par rôle.
+- Remplacer OTP, lecture QR/caméra, capture/validation de paiement et données de carte simulés.
+- Associer sans ambiguïté le Pass du propriétaire au dépôt exact et gérer plusieurs dépôts simultanés.
+- Rendre la remise atomique et idempotente côté serveur; journaliser les contrôles et mouvements de stock.
+- Définir la politique de conservation/suppression des données et sécuriser les documents et images.
+- Faire relire et compléter les libellés wolof par un locuteur natif.
