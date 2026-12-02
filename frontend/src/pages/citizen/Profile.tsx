@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Banknote, ChevronRight, Globe2, History, KeyRound, LogOut, Moon, Settings, Smartphone, Sun, Wallet, Waves, Wifi, WifiOff, X } from 'lucide-react';
+import { Banknote, ChevronRight, History, KeyRound, LogOut, Settings, Smartphone, Wallet, Waves, Wifi, WifiOff, X } from 'lucide-react';
 import { N, cx } from '@/lib/format';
 import { LV } from '@/data/levels';
 import { useA, useVk } from '@/context/AppContext';
 import { Btn, Card, Choice, Row } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 import { Locked } from '@/components/ui/Locked';
+import { Preferences } from '@/components/layout/Preferences';
 
 export function Profile() {
-  const { t, authed, phone, displayName, wallet, pts, txs, withdraw, lang, theme, setLang, setTheme, logout, requestAccountRecovery, go } = useA(); useVk('profile');
+  const { t, authed, phone, displayName, wallet, pts, txs, withdraw, logout, requestAccountRecovery, go } = useA(); useVk('profile');
   const [sheet, setSheet] = useState(false);
   const [settingsSheet, setSettingsSheet] = useState(false);
   const [recoverySheet, setRecoverySheet] = useState(false);
@@ -54,7 +55,7 @@ export function Profile() {
         <Card className="py-3">
           <div className={cx('flex items-center gap-3', online ? 'text-baobab' : 'text-teranga')}>
             {online ? <Wifi size={20} /> : <WifiOff size={20} />}
-            <div className="flex-1"><p className="font-bold text-sm">{online ? 'Connecté' : 'Mode hors ligne'}</p><p className="text-xs text-slate2 mt-0.5">{online ? 'Les données sont synchronisées.' : 'Le Pass reste accessible.'}</p></div>
+            <div className="flex-1"><p className="font-bold text-sm">{online ? 'Connexion disponible' : 'Mode hors ligne'}</p><p className="text-xs text-slate2 mt-0.5">Données de démonstration enregistrées sur cet appareil.</p></div>
           </div>
         </Card>
         <Card className="py-2"><h2 className="font-extrabold py-2">{t('hist')}</h2>{txs.map((x, i) => <Row key={i} k={`${t('tx_' + x.k)}${x.m ? ' ' + x.m : ''}`} v={<span className={x.a > 0 ? 'text-baobab' : ''}>{`${x.a > 0 ? '+' : ''}${N(x.a)} FCFA`}</span>} />)}</Card>
@@ -62,20 +63,7 @@ export function Profile() {
       {settingsSheet && (
         <div className="absolute inset-0 z-30 bg-sable flex flex-col animate-fade">
           <Screen title="Paramètres" onBack={() => setSettingsSheet(false)}>
-            <Card className="space-y-3">
-              <h2 className="font-extrabold flex items-center gap-2"><Globe2 size={18} className="text-baobab" />Langue</h2>
-              <div className="grid grid-cols-2 gap-2">
-                <button onClick={() => setLang('fr')} aria-pressed={lang === 'fr'} className={cx('h-12 rounded-xl border-2 font-bold', lang === 'fr' ? 'border-baobab bg-baobab/5' : 'border-line bg-white')}>Français</button>
-                <button onClick={() => setLang('wo')} aria-pressed={lang === 'wo'} className={cx('h-12 rounded-xl border-2 font-bold', lang === 'wo' ? 'border-baobab bg-baobab/5' : 'border-line bg-white')}>Wolof</button>
-              </div>
-            </Card>
-            <Card className="space-y-3">
-              <h2 className="font-extrabold">Apparence</h2>
-              <div className="grid grid-cols-2 gap-2">
-                <button onClick={() => setTheme('light')} aria-pressed={theme === 'light'} className={cx('h-12 rounded-xl border-2 font-bold flex items-center justify-center gap-2', theme === 'light' ? 'border-baobab bg-baobab/5' : 'border-line bg-white')}><Sun size={18} />Clair</button>
-                <button onClick={() => setTheme('dark')} aria-pressed={theme === 'dark'} className={cx('h-12 rounded-xl border-2 font-bold flex items-center justify-center gap-2', theme === 'dark' ? 'border-baobab bg-baobab/5' : 'border-line bg-white')}><Moon size={18} />Sombre</button>
-              </div>
-            </Card>
+            <Preferences />
             <Card className="space-y-2">
               <h2 className="font-extrabold">Compte</h2>
               <button onClick={() => setRecoverySheet(true)} className="w-full h-12 flex items-center gap-3 text-sm font-bold text-left"><KeyRound size={18} className="text-baobab" /><span className="flex-1">Récupérer mon compte</span><ChevronRight size={18} className="text-slate2" /></button>

@@ -139,13 +139,13 @@ La **déclaration de perte n’est pas demandée** comme justificatif. Le contr�
 
 **Mes Pièces** permet de consulter les statuts de dépôt et de récupération : à déposer, sécurisée, restituée, Pass prêt ou récupérée selon les données locales.
 
-Le **Profil / Teranga** regroupe identité simplifiée, Wallet, historique de transactions et progression Teranga. Ses paramètres comprennent :
+Le **Profil / Teranga** regroupe identité simplifiée, Wallet, historique de transactions et progression Teranga. L’écran Paramètres garde les préférences sous forme de lignes compactes dépliables :
 
 - langue : français ou wolof ;
 - apparence : thème clair ou sombre ;
 - gestion du compte et déconnexion.
 
-Les préférences sont conservées dans le navigateur.
+Les préférences sont conservées dans le navigateur. Les données de cette démonstration restent sur l’appareil et ne sont pas synchronisées avec un serveur. La récupération de compte est également simulée.
 
 ## 6. Parcours responsable de Point Relais
 
@@ -179,7 +179,7 @@ La case de vérification est une confirmation explicite du responsable, pas une 
 
 ### Options du Point Relais
 
-La page **Options** présente le compte connecté, le Point Relais et ses informations de démonstration, les préférences de langue et de thème ainsi que la déconnexion.
+La page **Options** présente le compte connecté, le statut et les informations du Point Relais, les préférences compactes de langue et d’apparence ainsi que la déconnexion. Pour une demande créée localement, le responsable peut ouvrir sa demande et modifier les informations ou les photos; son nouvel envoi la remet en attente. Aucune notification n’est envoyée par serveur.
 
 ## 7. Parcours administrateur
 
@@ -192,7 +192,7 @@ Après connexion, la navigation donne accès à :
 - **Justificatifs** : consultation et approbation ou refus des justificatifs.
 - **Carte / Points Relais** : visualisation et validation ou refus des relais en attente. Pour une candidature de démonstration, l’administrateur peut examiner le selfie du responsable et la photo de la boutique soumis à l’inscription.
 - **Versements** : suivi des sommes dues et marquage d’un versement comme payé.
-- **Options** : langue, apparence et déconnexion.
+- **Options** : nom de démonstration, langue, apparence et déconnexion. Les préférences sont locales; les alertes et la gestion sécurisée des comptes nécessitent un backend et ne sont pas proposées ici.
 
 Toutes les listes et décisions sont locales. Le masquage du lien admin et le PIN de test ne sécurisent pas l’accès; le backend devra appliquer une authentification forte, des rôles et une journalisation des actions.
 
