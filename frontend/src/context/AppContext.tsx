@@ -4,7 +4,7 @@ import { RELAYS } from '@/data/relays';
 import { D, V } from '@/i18n/dict';
 import { HOME_OF, ROUTES, screenFromPath } from '@/app/routes';
 import type {
-  AppCtx, Deposit, Lang, Mode, Payment, Payout, Proof, Recovery, ScreenKey, Theme, Tx,
+  AppCtx, Deposit, Lang, Mode, Payment, Payout, Proof, Recovery, Relay, ScreenKey, Theme, Tx,
 } from '@/types';
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -74,7 +74,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [count, setCount] = useState(4820);
   const [mapSel, setMapSel] = useState(1);
   const [mapRoute, setMapRoute] = useState(false);
-  const [relays, setRelays] = useState(RELAYS);
+  const [relays, setRelays] = useState<Relay[]>(() => {
+    try {
+      const saved = localStorage.getItem('gisna-relays');
+      return saved ? JSON.parse(saved) as Relay[] : RELAYS;
+    } catch {
+      return RELAYS;
+    }
+  });
   const [payments, setPayments] = useState(PAYMENTS);
   const [proofs, setProofs] = useState(PROOFS);
   const [payouts, setPayouts] = useState(PAYOUTS);
@@ -112,12 +119,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (recovery) localStorage.setItem('gisna-recovery', JSON.stringify(recovery));
     else localStorage.removeItem('gisna-recovery');
   }, [recovery]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('gisna-relays', JSON.stringify(relays));
+    } catch {
+      flash('Le stockage local est plein. Libérez de l’espace avant de modifier les demandes de Point Relais.');
+    }
+  }, [relays]);
 
   useEffect(() => {
     if (authed) {
-      if (pathname === '/' || scr === 'adminLogin') go(HOME_OF[role === 'none' ? 'cit' : role]);
+      if (pathname === '/') go(HOME_OF[role === 'none' ? 'cit' : role]);
       const targetMode = ROUTES[scr].mode;
       if (targetMode !== 'none' && targetMode !== role) go(HOME_OF[role === 'none' ? 'cit' : role]);
+      if (role === 'shop' && targetMode === 'shop') {
+        const applicant = relays.find((relay) => relay.ownerPhone
+          ? relay.ownerPhone.replace(/\D/g, '') === phone.replace(/\D/g, '')
+          : relay.mgr === displayName);
+        if (scr !== 'shopPending' && scr !== 'shopApply' && applicant?.st !== 'ok') go('shopPending');
+        else if (scr === 'shopPending' && applicant?.st === 'ok') go('shopHome');
+      }
     } else if (pathname === '/' && role !== 'none') {
       go('otp');
     } else if (ROUTES[scr].mode === 'admin') {
@@ -125,7 +146,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } else if (pathname !== '/' && ROUTES[scr].mode !== 'none') {
       go(role === 'none' ? 'roles' : 'otp');
     }
-  }, [authed, pathname, role, scr]);
+  }, [authed, pathname, role, scr, relays, phone, displayName]);
 
   const t = (k: string, ...a: any[]): any => {
     const v = D[k];
@@ -154,6 +175,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('gisna-role', 'admin');
     localStorage.setItem('gisna-authed', 'true');
     go('a_dash');
+  };
+  const createShopApplication: AppCtx['createShopApplication'] = ({ name, address, selfie, shopPhoto }) => {
+    const applicant: Relay = {
+      name: name.trim(),
+      x: 180,
+      y: 150,
+      st: 'pending',
+      stock: 0,
+      mgr: displayName,
+      ownerPhone: phone,
+      addr: address.trim(),
+      selfie,
+      shopPhoto,
+    };
+    const updatedRelays = [...relays.filter((relay) => relay.ownerPhone?.replace(/\D/g, '') !== phone.replace(/\D/g, '')), applicant];
+    try {
+      localStorage.setItem('gisna-relays', JSON.stringify(updatedRelays));
+    } catch {
+      flash('Impossible de sauvegarder les photos. Libérez de l’espace dans le navigateur ou choisissez des fichiers plus légers.');
+      return false;
+    }
+    setRelays(updatedRelays);
+    setAuthed(true);
+    setRole('shop');
+    localStorage.setItem('gisna-role', 'shop');
+    localStorage.setItem('gisna-authed', 'true');
+    go('shopPending');
+    return true;
   };
   const logout = () => {
     setAuthed(false);
@@ -208,13 +257,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } else setProofs((l) => l.map((p) => (p.id === id ? { ...p, status: st } : p)));
     flash(t(ok ? 'approved' : 'rejected'));
   };
-  const validateShop = (i: number) => { setRelays((l) => l.map((r, k) => (k === i ? { ...r, st: 'ok' } : r))); flash(t('approved')); };
+  const reviewShop = (i: number, approved: boolean) => {
+    setRelays((list) => list.map((relay, index) => index === i ? { ...relay, st: approved ? 'ok' : 'rejected' } : relay));
+    flash(t(approved ? 'approved' : 'rejected'));
+  };
   const togglePaid = (id: string) => setPayouts((l) => l.map((p) => (p.id === id ? { ...p, paid: true } : p)));
 
   const A: AppCtx = {
-    t, lang, theme, scr, go, flash, start, authed, role, phone, displayName, setPhone, setDisplayName, setLang, onAuth, onAdminAuth, logout, requestAccountRecovery, chooseRole, wallet, pts, txs, deposit, setDeposit, recovery, setRecovery,
+    t, lang, theme, scr, go, flash, start, authed, role, phone, displayName, setPhone, setDisplayName, setLang, onAuth, onAdminAuth, logout, createShopApplication, requestAccountRecovery, chooseRole, wallet, pts, txs, deposit, setDeposit, recovery, setRecovery,
     stock, shopWallet, count, setVk, withdraw, validateDeposit, closeRetrait, mapSel, setMapSel, mapRoute, setMapRoute, openMap,
-    relays, payments, proofs, payouts, addPayment: upsert(setPayments), addProof: upsert(setProofs), decide, validateShop,
+    relays, payments, proofs, payouts, addPayment: upsert(setPayments), addProof: upsert(setProofs), decide, reviewShop,
     togglePaid, setTheme,
   };
   const S: ShellState = { mode, voice, toast, speak, clearVoice: () => setVoice(null), setLang };

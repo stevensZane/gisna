@@ -27,8 +27,9 @@ export function AdminLogin() {
         <p className="font-bold text-slate2">Connexion administrateur</p>
       </div>
       <div>
-        <Label>Code PIN</Label>
+        <Label htmlFor="admin-pin">Code PIN</Label>
         <input
+          id="admin-pin"
           className="fld text-center tracking-[0.35em]"
           type="password"
           inputMode="numeric"

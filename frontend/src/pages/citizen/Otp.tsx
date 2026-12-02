@@ -1,23 +1,92 @@
 import type { ClipboardEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, MessageCircle, Smartphone, User } from 'lucide-react';
+import { AlertTriangle, Camera, MessageCircle, Store, Smartphone, User } from 'lucide-react';
 import { cx, fmtPhone } from '@/lib/format';
 import { useA, useVk } from '@/context/AppContext';
 import { Btn, Label } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 
 export function Otp() {
-  const { t, go, phone, displayName, setPhone, setDisplayName, onAuth } = useA(); useVk('otp');
-  const [step, setStep] = useState<'phone' | 'code' | 'name'>('phone');
+  const { t, go, phone, displayName, role, scr, relays, setPhone, setDisplayName, onAuth, logout, createShopApplication } = useA(); useVk('otp');
+  const savedApplication = relays.find((relay) => relay.ownerPhone
+    ? relay.ownerPhone.replace(/\D/g, '') === phone.replace(/\D/g, '')
+    : relay.mgr === displayName);
+  const editingShopApplication = scr === 'shopApply';
+  const [step, setStep] = useState<'phone' | 'code' | 'name' | 'shopProof'>(editingShopApplication ? 'shopProof' : 'phone');
   const [ch, setCh] = useState('WhatsApp');
   const [d, setD] = useState(['', '', '', '']);
   const [err, setErr] = useState(false);
   const [sec, setSec] = useState(60);
+  const [shopName, setShopName] = useState(editingShopApplication ? savedApplication?.name || '' : '');
+  const [shopAddress, setShopAddress] = useState(editingShopApplication ? savedApplication?.addr || '' : '');
+  const [selfie, setSelfie] = useState(editingShopApplication ? savedApplication?.selfie || '' : '');
+  const [shopPhoto, setShopPhoto] = useState(editingShopApplication ? savedApplication?.shopPhoto || '' : '');
+  const [photoError, setPhotoError] = useState('');
   const refs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
+  useEffect(() => {
+    if (!editingShopApplication) return;
+    setStep('shopProof');
+    setShopName(savedApplication?.name || '');
+    setShopAddress(savedApplication?.addr || '');
+    setSelfie(savedApplication?.selfie || '');
+    setShopPhoto(savedApplication?.shopPhoto || '');
+  }, [editingShopApplication, savedApplication]);
   useEffect(() => { if (step !== 'code' || sec <= 0) return; const i = setTimeout(() => setSec((s) => s - 1), 1000); return () => clearTimeout(i); }, [step, sec]);
   const valid = phone.replace(/\s/g, '').length === 9;
   const send = (c: string) => { setCh(c); setStep('code'); setSec(60); setD(['', '', '', '']); setErr(false); setTimeout(() => refs[0].current?.focus(), 60); };
   const verify = (c: string) => { if (/^\d{4}$/.test(c)) setStep('name'); else setErr(true); };
+  const compressPhoto = (file: File): Promise<string> => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('La photo n’a pas pu être lue.'));
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => reject(new Error('Le fichier sélectionné ne peut pas être utilisé comme image.'));
+      image.onload = () => {
+        const scale = Math.min(1, 720 / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext('2d');
+        if (!context) return reject(new Error('La photo ne peut pas être préparée sur cet appareil.'));
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const data = canvas.toDataURL('image/jpeg', 0.62);
+        if (data.length > 400_000) return reject(new Error('Photo trop volumineuse après compression. Choisissez une image plus légère.'));
+        resolve(data);
+      };
+      image.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+  const selectPhoto = async (file: File | undefined, target: 'selfie' | 'shop') => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setPhotoError('Choisissez un fichier image valide.');
+      return;
+    }
+    setPhotoError('');
+    try {
+      const image = await compressPhoto(file);
+      if (target === 'selfie') setSelfie(image);
+      else setShopPhoto(image);
+    } catch (error) {
+      setPhotoError(error instanceof Error ? error.message : 'La photo n’a pas pu être chargée.');
+    }
+  };
+  const submitShopApplication = () => {
+    if (!shopName.trim() || !shopAddress.trim() || !selfie || !shopPhoto) return;
+    createShopApplication({ name: shopName, address: shopAddress, selfie, shopPhoto });
+  };
+  const continueFromName = () => {
+    if (role === 'shop' && savedApplication) {
+      go('shopApply');
+      return;
+    }
+    if (role === 'shop') {
+      setStep('shopProof');
+      return;
+    }
+    onAuth();
+  };
   const setDigit = (i: number, raw: string) => {
     const v = raw.replace(/\D/g, '').slice(-1); const n = [...d]; n[i] = v; setD(n); setErr(false);
     if (v && i < 3) refs[i + 1].current?.focus();
@@ -25,12 +94,14 @@ export function Otp() {
   };
   const paste = (e: ClipboardEvent) => { const s = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 4); if (s.length === 4) { e.preventDefault(); setD(s.split('')); verify(s); } };
   return (
-    <Screen title={t('otpTitle')} onBack={() => (step === 'phone' ? go('roles') : setStep(step === 'name' ? 'code' : 'phone'))}
+    <Screen title={step === 'shopProof' ? editingShopApplication ? 'Modifier ma demande' : 'Vérification du Point Relais' : t('otpTitle')} onBack={() => (editingShopApplication ? go('shopPending') : step === 'phone' ? logout() : setStep(step === 'shopProof' ? 'name' : step === 'name' ? 'code' : 'phone'))}
       footer={step === 'phone' ? (<>
         <Btn icon={MessageCircle} disabled={!valid} onClick={() => send('WhatsApp')}>{t('viaWa')}</Btn>
         <Btn v="outline" icon={Smartphone} disabled={!valid} onClick={() => send('SMS')}>{t('viaSms')}</Btn>
       </>) : step === 'name' ? (
-        <Btn icon={User} disabled={displayName.trim().length < 2} onClick={onAuth}>Créer mon compte</Btn>
+        <Btn icon={User} disabled={displayName.trim().length < 2} onClick={continueFromName}>{role === 'shop' ? savedApplication ? 'Modifier ma demande' : 'Continuer' : 'Créer mon compte'}</Btn>
+      ) : step === 'shopProof' ? (
+        <Btn icon={Store} disabled={!shopName.trim() || !shopAddress.trim() || !selfie || !shopPhoto} onClick={submitShopApplication}>{editingShopApplication ? 'Enregistrer et renvoyer' : 'Envoyer ma demande'}</Btn>
       ) : undefined}>
       {step === 'phone' ? (
         <>
@@ -55,7 +126,7 @@ export function Otp() {
           {err && <p className="text-coral font-semibold text-sm flex items-center gap-1.5"><AlertTriangle size={16} />{t('wrong')}</p>}
           <button disabled={sec > 0} onClick={() => send(ch)} className="h-12 text-sm font-bold text-baobab disabled:text-slate2">{sec > 0 ? t('resend', sec) : t('resendNow')}</button>
         </>
-      ) : (
+      ) : step === 'name' ? (
         <>
           <div className="text-center py-2">
             <span className="mx-auto h-16 w-16 rounded-full bg-baobab/10 text-baobab grid place-items-center"><User size={30} /></span>
@@ -63,6 +134,26 @@ export function Otp() {
             <p className="text-sm text-slate2 mt-1">Votre nom sera utilisé sur votre profil GISNA.</p>
           </div>
           <div><Label>Nom complet</Label><input className="fld" autoComplete="name" placeholder="Ex. Fatou Sarr" value={displayName} onChange={(e) => setDisplayName(e.target.value)} /></div>
+        </>
+      ) : (
+        <>
+          <p className="text-sm leading-relaxed text-slate2">{editingShopApplication ? 'Modifiez les informations ou remplacez les photos, puis renvoyez la demande pour vérification.' : 'Pour demander l’agrément, indiquez votre boutique et ajoutez un selfie ainsi qu’une photo de sa façade. Un administrateur vérifiera ces éléments avant l’activation du Point Relais.'}</p>
+          <div><Label htmlFor="shop-name">Nom de la boutique</Label><input id="shop-name" className="fld" value={shopName} onChange={(event) => setShopName(event.target.value)} autoComplete="organization" /></div>
+          <div><Label htmlFor="shop-address">Adresse de la boutique</Label><input id="shop-address" className="fld" value={shopAddress} onChange={(event) => setShopAddress(event.target.value)} autoComplete="street-address" /></div>
+          <div className="space-y-2">
+            <Label htmlFor="shop-manager-selfie">Selfie du responsable</Label>
+            <input id="shop-manager-selfie" className="sr-only" type="file" accept="image/*" capture="user" onChange={(event) => { void selectPhoto(event.target.files?.[0], 'selfie'); event.currentTarget.value = ''; }} />
+            <label htmlFor="shop-manager-selfie" className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-sm font-medium text-baobab"><Camera size={18} strokeWidth={1.8} />{selfie ? 'Remplacer le selfie' : 'Ajouter un selfie'}</label>
+            {selfie && <img src={selfie} alt="Aperçu du selfie du responsable" className="h-40 w-full rounded-xl border border-line object-cover" />}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="shop-front-photo">Photo de la boutique</Label>
+            <input id="shop-front-photo" className="sr-only" type="file" accept="image/*" capture="environment" onChange={(event) => { void selectPhoto(event.target.files?.[0], 'shop'); event.currentTarget.value = ''; }} />
+            <label htmlFor="shop-front-photo" className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-sm font-medium text-baobab"><Camera size={18} strokeWidth={1.8} />{shopPhoto ? 'Remplacer la photo' : 'Ajouter une photo de la façade'}</label>
+            {shopPhoto && <img src={shopPhoto} alt="Aperçu de la façade de la boutique" className="h-40 w-full rounded-xl border border-line object-cover" />}
+          </div>
+          {photoError && <p role="alert" className="text-sm font-medium text-coral">{photoError}</p>}
+          <p className="text-xs leading-relaxed text-slate2">Ces images restent dans le stockage local de cette démonstration. Elles ne sont pas envoyées à un serveur.</p>
         </>
       )}
     </Screen>

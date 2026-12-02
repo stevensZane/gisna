@@ -5,14 +5,15 @@ export type Theme = 'light' | 'dark';
 export type Mode = 'none' | 'cit' | 'shop' | 'admin';
 export type ScreenKey =
   | 'roles' | 'home' | 'map' | 'payWait' | 'otp' | 'finder' | 'owner' | 'pass' | 'pieces' | 'profile'
-  | 'shopHome' | 'shopScan' | 'shopA' | 'shopB' | 'shopOptions'
+  | 'shopHome' | 'shopScan' | 'shopA' | 'shopB' | 'shopOptions' | 'shopPending' | 'shopApply'
   | 'adminLogin' | 'a_dash' | 'a_pay' | 'a_proofs' | 'a_map' | 'a_payouts' | 'a_options';
 
 export type Status = 'pending' | 'ok' | 'ko';
 
 export interface Relay {
-  name: string; dist?: string; x: number; y: number; st: 'ok' | 'pending'; stock: number;
+  name: string; dist?: string; x: number; y: number; st: 'ok' | 'pending' | 'rejected'; stock: number;
   mgr: string; addr: string; mark?: string; hours?: string;
+  selfie?: string; shopPhoto?: string; ownerPhone?: string;
 }
 export interface Level { n: string; min: number; I: LucideIcon }
 export interface Tx { k: 'prime' | 'wd'; a: number; m?: string }
@@ -31,6 +32,7 @@ export interface AppCtx {
   go: (s: ScreenKey) => void; flash: (m: string) => void; start: (r: ScreenKey) => void;
   authed: boolean; role: Mode; phone: string; displayName: string; setPhone: (v: string) => void; setDisplayName: (v: string) => void;
   onAuth: () => void; onAdminAuth: () => void; logout: () => void;
+  createShopApplication: (application: { name: string; address: string; selfie: string; shopPhoto: string }) => boolean;
   chooseRole: (m: Exclude<Mode, 'none' | 'admin'>) => void;
   wallet: number; pts: number; txs: Tx[];
   deposit: Deposit | null; setDeposit: (d: Deposit | null | ((d: Deposit | null) => Deposit | null)) => void;
@@ -42,7 +44,7 @@ export interface AppCtx {
   relays: Relay[]; payments: Payment[]; proofs: Proof[]; payouts: Payout[];
   addPayment: (p: Payment) => void; addProof: (p: Proof) => void;
   decide: (kind: 'pay' | 'proof', id: string, ok: boolean) => void;
-  validateShop: (i: number) => void; togglePaid: (id: string) => void;
+  reviewShop: (i: number, approved: boolean) => void; togglePaid: (id: string) => void;
   requestAccountRecovery: (phone: string) => void;
   setLang: (lang: Lang) => void;
   setTheme: (theme: Theme) => void;

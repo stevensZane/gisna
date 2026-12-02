@@ -6,9 +6,11 @@ import { Card } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 
 export function ShopOptions() {
-  const { lang, theme, setLang, setTheme, logout, displayName, phone } = useA();
+  const { lang, theme, setLang, setTheme, logout, displayName, phone, relays } = useA();
   useVk('shopOptions');
-  const relay = RELAYS[1];
+  const relay = relays.find((item) => item.ownerPhone
+    ? item.ownerPhone.replace(/\D/g, '') === phone.replace(/\D/g, '')
+    : item.mgr === displayName) || RELAYS[1];
 
   return (
     <Screen title="Paramètres">

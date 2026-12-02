@@ -51,7 +51,7 @@ export function ShopA() {
       <p className="text-sm text-slate2">{t('shopReceiveHint')}</p>
       <Card className="space-y-3">
         <div className="relative h-40 rounded-2xl bg-ink overflow-hidden grid place-items-center">
-          <ScanLine size={68} className="text-white/35" />
+          <ScanLine size={44} strokeWidth={1.6} className="text-white/35" />
           <i className="absolute left-6 right-6 h-0.5 bg-teranga shadow-scan animate-scan" />
           {['top-3 left-3 border-t-4 border-l-4 rounded-tl-xl', 'top-3 right-3 border-t-4 border-r-4 rounded-tr-xl', 'bottom-3 left-3 border-b-4 border-l-4 rounded-bl-xl', 'bottom-3 right-3 border-b-4 border-r-4 rounded-br-xl'].map((corner) => <i key={corner} className={`absolute h-8 w-8 border-teranga ${corner}`} />)}
         </div>

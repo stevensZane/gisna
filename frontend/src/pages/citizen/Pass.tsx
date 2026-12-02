@@ -22,7 +22,7 @@ export function Pass() {
       <Card className="text-center space-y-3 border-2 border-baobab">
         <Chip><Lock size={13} className="mr-1.5" />{t('secured')}</Chip>
         <div className="flex justify-center"><Qr text={`GISNA:DEPOT:${depositCode}`} size={176} /></div>
-        <p className="text-[44px] leading-none font-black tracking-[0.14em] tabular-nums pl-[0.14em]">{code}</p>
+        <p className="text-[38px] leading-none font-semibold tracking-[0.12em] tabular-nums pl-[0.12em]">{code}</p>
         <p className="text-sm text-slate2">{t('passS')}</p>
       </Card>
       <div className="rounded-2xl border-2 border-yellow-400 bg-yellow-50 p-4 flex gap-3"><AlertTriangle className="shrink-0 text-yellow-600" size={24} /><p className="text-sm font-bold leading-snug">{t('warn')}</p></div>

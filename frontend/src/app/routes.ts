@@ -17,6 +17,8 @@ export const ROUTES: Record<ScreenKey, { path: string; mode: Mode }> = {
   shopA: { path: '/boutique/depot', mode: 'shop' },
   shopB: { path: '/boutique/retrait', mode: 'shop' },
   shopOptions: { path: '/boutique/options', mode: 'shop' },
+  shopPending: { path: '/boutique/verification', mode: 'shop' },
+  shopApply: { path: '/boutique/demande', mode: 'shop' },
   adminLogin: { path: '/admin/connexion', mode: 'none' },
   a_dash: { path: '/admin', mode: 'admin' },
   a_pay: { path: '/admin/paiements', mode: 'admin' },

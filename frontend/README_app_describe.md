@@ -63,7 +63,7 @@ Les routes sont centralisées dans `src/app/routes.ts`.
 | Profil | Routes principales |
 |---|---|
 | Citoyen | `/accueil`, `/carte`, `/connexion`, `/trouveur`, `/proprietaire`, `/paiement`, `/pass`, `/pieces`, `/profil` |
-| Responsable de Point Relais | `/boutique`, `/boutique/scan`, `/boutique/depot`, `/boutique/retrait`, `/boutique/options` |
+| Responsable de Point Relais | `/boutique`, `/boutique/scan`, `/boutique/depot`, `/boutique/retrait`, `/boutique/options`, `/boutique/verification` |
 | Administrateur | `/admin/connexion`, `/admin`, `/admin/paiements`, `/admin/justificatifs`, `/admin/carte`, `/admin/versements`, `/admin/options` |
 
 Les écrans `/boutique/depot` et `/boutique/retrait` sont des étapes opérationnelles internes accessibles depuis **Opérations**; ce ne sont pas des onglets persistants. La navigation du responsable comprend Accueil, Opérations et Options. Le citoyen dispose des onglets Accueil, Carte, Mes Pièces et Profil / Teranga.
@@ -85,6 +85,19 @@ Les écrans `/boutique/depot` et `/boutique/retrait` sont des étapes opération
 - Les contrôles de rôle et redirections sont côté client seulement : ils ne constituent pas une autorisation sécurisée.
 
 **Ne pas utiliser ces mécanismes pour protéger des données ou opérations réelles.** En production, l’authentification, les rôles et les permissions doivent être vérifiés par le backend.
+
+### Inscription responsable de Point Relais
+
+Après la saisie de son nom et de son numéro, une personne qui s’inscrit comme responsable renseigne le nom et l’adresse de sa boutique, puis fournit :
+
+- un selfie du responsable (capture avant) ;
+- une photo de la façade ou de la boutique (capture arrière).
+
+La demande reste en attente et l’accès aux opérations est bloqué jusqu’à l’examen des éléments par un administrateur dans **Carte / Points Relais**. L’administrateur peut approuver ou refuser la demande. Après approbation, le compte peut accéder aux opérations du relais.
+
+Dans cette démonstration, les images sont redimensionnées/compressées dans le navigateur et conservées avec la demande dans `localStorage`; elles ne sont envoyées à aucun serveur. Une demande trop volumineuse ou un fichier qui ne peut pas être lu est refusé avec un message d’erreur. Après l’envoi, le responsable est redirigé vers `/boutique/verification`. La déconnexion ferme la session, mais conserve la demande et les images dans le navigateur. Lors d’une nouvelle connexion avec le même numéro et le profil responsable, l’application retrouvée peut être modifiée depuis le parcours de connexion : le nom, l’adresse et les photos sont préremplis, puis la demande est renvoyée pour examen. Modifier ou renvoyer une demande la remet en attente. Tant que le relais n’est pas approuvé, les routes opérationnelles du profil boutique redirigent vers l’écran de vérification. Après approbation, le responsable peut accéder à l’accueil du relais.
+
+L’état et les images de démonstration ne sont partagés qu’au sein du même navigateur et peuvent être effacés avec ses données locales. La demande est retrouvée par numéro de téléphone; pour tester plusieurs responsables, utiliser des numéros distincts. Cette étape ne constitue pas une vérification d’identité ou d’existence commerciale réelle. La validation backend, la conservation sécurisée des pièces et la notification du responsable restent à définir.
 
 ## 5. Parcours citoyen
 
@@ -177,7 +190,7 @@ Après connexion, la navigation donne accès à :
 - **Tableau de bord** : indicateurs de stock, paiements et justificatifs à traiter, relais, versements et métriques de démonstration.
 - **Paiements** : consultation des preuves et approbation ou refus.
 - **Justificatifs** : consultation et approbation ou refus des justificatifs.
-- **Carte / Points Relais** : visualisation et validation des relais en attente.
+- **Carte / Points Relais** : visualisation et validation ou refus des relais en attente. Pour une candidature de démonstration, l’administrateur peut examiner le selfie du responsable et la photo de la boutique soumis à l’inscription.
 - **Versements** : suivi des sommes dues et marquage d’un versement comme payé.
 - **Options** : langue, apparence et déconnexion.
 

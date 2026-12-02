@@ -41,13 +41,13 @@ export function Owner() {
   if (step === 1) return (
     <Screen title={t('oTitle')} step={1} onBack={back} footer={<Btn icon={Search} disabled={!f.fn || !f.ln || !f.dob || !f.date} onClick={() => setStep(2)}>{t('searchBtn')}</Btn>}>
       <Card className="flex items-center gap-3 bg-baobab/5 border-baobab/20"><Lock size={20} className="text-baobab shrink-0" /><p className="text-sm font-semibold">{t('privacy')}</p></Card>
-      <div><Label>{t('fn')}</Label><input className="fld" value={f.fn} onChange={set('fn')} /></div>
-      <div><Label>{t('ln')}</Label><input className="fld" value={f.ln} onChange={set('ln')} /></div>
+      <div><Label htmlFor="owner-first-name">{t('fn')}</Label><input id="owner-first-name" className="fld" value={f.fn} onChange={set('fn')} /></div>
+      <div><Label htmlFor="owner-last-name">{t('ln')}</Label><input id="owner-last-name" className="fld" value={f.ln} onChange={set('ln')} /></div>
       <div className="grid grid-cols-2 gap-3">
-        <div><Label>{t('dob')}</Label><input type="date" className="fld px-3" value={f.dob} onChange={set('dob')} /></div>
-        <div><Label>{t('lostOn')}</Label><input type="date" className="fld px-3" value={f.date} onChange={set('date')} /></div>
+        <div><Label htmlFor="owner-date-of-birth">{t('dob')}</Label><input id="owner-date-of-birth" type="date" className="fld px-3" value={f.dob} onChange={set('dob')} /></div>
+        <div><Label htmlFor="owner-lost-date">{t('lostOn')}</Label><input id="owner-lost-date" type="date" className="fld px-3" value={f.date} onChange={set('date')} /></div>
       </div>
-      <div><Label>{t('zone')}</Label><select className="fld" value={f.zone} onChange={set('zone')}>{ZONES.map((z) => <option key={z}>{z}</option>)}</select></div>
+      <div><Label htmlFor="owner-zone">{t('zone')}</Label><select id="owner-zone" className="fld" value={f.zone} onChange={set('zone')}>{ZONES.map((z) => <option key={z}>{z}</option>)}</select></div>
     </Screen>
   );
 
@@ -59,7 +59,7 @@ export function Owner() {
           <div className="mx-auto h-16 w-16 rounded-full bg-baobab text-white grid place-items-center"><ShieldCheck size={34} /></div>
           <h2 className="text-2xl font-extrabold text-baobab">{disambiguated ? t('good') : 'Plusieurs correspondances possibles'}</h2>
           <p className="font-medium px-1">{disambiguated ? t('goodTxt') : 'Nous avons trouvé plusieurs pièces proches de votre recherche. Faites une précision pour confirmer la bonne personne.'}</p>
-          {!disambiguated && <div className="text-left pt-2"><Label>Date de naissance</Label><input type="date" className="fld" value={f.dob} onChange={set('dob')} /></div>}
+          {!disambiguated && <div className="text-left pt-2"><Label htmlFor="owner-match-date-of-birth">Date de naissance</Label><input id="owner-match-date-of-birth" type="date" className="fld" value={f.dob} onChange={set('dob')} /></div>}
           {disambiguated && <p className="text-sm text-slate2 flex items-center justify-center gap-1.5"><EyeOff size={16} />{t('noPic')}</p>}
         </Card>
       ) : (
@@ -78,7 +78,7 @@ export function Owner() {
       footer={<Btn icon={paying ? Loader2 : Lock} disabled={!ready || paying} onClick={pay}>{paying ? t('paying') : t('sendPay')}</Btn>}>
       <Card className="space-y-3">
         <div className="flex items-center gap-3"><span className="h-10 w-10 rounded-xl bg-baobab text-white grid place-items-center"><Lock size={20} /></span><div><p className="text-xs font-bold text-slate2">{t('l1')}</p><p className="font-extrabold">{t('l1t')}</p></div></div>
-        <input className="fld text-center text-3xl font-extrabold tracking-[0.5em] pl-[0.5em]" inputMode="numeric" maxLength={4} placeholder="0000" aria-label={t('l1t')} value={nin} onChange={(e) => setNin(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+        <input id="owner-nin" className="fld text-center text-3xl font-extrabold tracking-[0.5em] pl-[0.5em]" inputMode="numeric" maxLength={4} placeholder="0000" aria-label={t('l1t')} value={nin} onChange={(e) => setNin(e.target.value.replace(/\D/g, '').slice(0, 4))} />
       </Card>
       <Card className="space-y-3">
         <div className="flex items-center gap-3"><span className="h-10 w-10 rounded-xl bg-baobab text-white grid place-items-center"><FileUp size={20} /></span><div><p className="text-xs font-bold text-slate2">{t('l2')}</p><p className="font-extrabold">{t('l2t')}</p></div></div>

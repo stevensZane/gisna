@@ -34,7 +34,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </button>
         )}
         {toast && <div className={cx('absolute left-1/2 -translate-x-1/2 w-[calc(100%-3rem)] max-w-sm z-30 rounded-2xl bg-baobab text-white text-sm font-bold p-4 text-center shadow-xl animate-fade', pos)} role="status">{toast}</div>}
-        {mode === 'shop' && <ShopTabs />}
+        {mode === 'shop' && scr !== 'shopPending' && <ShopTabs />}
         {mode === 'cit' && (
           <nav className="h-[68px] shrink-0 grid grid-cols-4 bg-white border-t border-line/80">
             {TABS.map(([k, l, I]) => (

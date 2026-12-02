@@ -19,7 +19,7 @@ export function RelayMap({ list, sel, onSel, route, admin }: RelayMapProps) {
       {route && R && <line x1={ME.x} y1={ME.y} x2={R.x} y2={R.y - 12} stroke={colors.ink} strokeWidth="3" strokeDasharray="1 7" strokeLinecap="round" />}
       <circle cx={ME.x} cy={ME.y} r="13" fill={colors.ink} opacity=".12" /><circle cx={ME.x} cy={ME.y} r="6" fill={colors.ink} stroke="#fff" strokeWidth="3" />
       {list.map((r, i) => (admin || r.st === 'ok') && (
-        <g key={r.name} transform={`translate(${r.x} ${r.y}) scale(${i === sel ? 1.3 : 1})`} onClick={() => onSel(i)} onKeyDown={(e) => e.key === 'Enter' && onSel(i)} role="button" tabIndex={0} aria-label={r.name} style={{ cursor: 'pointer' }}>
+        <g key={`${r.ownerPhone || 'demo'}-${r.name}`} transform={`translate(${r.x} ${r.y}) scale(${i === sel ? 1.3 : 1})`} onClick={() => onSel(i)} onKeyDown={(e) => e.key === 'Enter' && onSel(i)} role="button" tabIndex={0} aria-label={r.name} style={{ cursor: 'pointer' }}>
           <circle cy="-14" r="18" fill="transparent" />
           <path d="M0 0C-6-7-11-12-11-19a11 11 0 0 1 22 0C11-12 6-7 0 0Z" fill={i === sel ? colors.teranga.DEFAULT : r.st === 'ok' ? colors.baobab.DEFAULT : colors.mapidle} stroke="#fff" strokeWidth="1.5" />
           <circle cy="-19" r="4.5" fill="#fff" />

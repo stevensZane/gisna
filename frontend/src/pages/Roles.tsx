@@ -7,7 +7,7 @@ export function Roles() {
   const { t, chooseRole } = useA(); useVk('roles');
   const R = [
     ['cit', User, 'Citoyen', 'Cherche sa pièce ou dépose une pièce trouvée.', ['Recherche privée et double verrou', 'Preuve de paiement et Pass', 'Carte des Points Relais']],
-    ['shop', Store, 'Responsable de Point Relais', 'Gère un Point Relais de quartier.', ['Reçoit les pièces et prépare les enveloppes GISNA', 'Contrôle le visage au retrait', 'Gagne 500 FCFA par retrait']],
+    ['shop', Store, 'Responsable de Point Relais', 'Soumet sa boutique à vérification avant activation.', ['Selfie du responsable et photo de la boutique requis', 'Validation administrative avant l’accès aux opérations', 'Reçoit et remet les pièces en sécurité']],
   ] as const;
   return (
     <Screen>

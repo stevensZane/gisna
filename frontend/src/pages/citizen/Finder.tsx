@@ -48,7 +48,7 @@ export function Finder() {
       </div>
       <Card className="text-center py-6 border-2 border-teranga">
         <p className="text-sm font-bold text-slate2">{t('depCode')}</p>
-        <p className="text-[56px] leading-none font-black tracking-[0.2em] mt-2 tabular-nums pl-[0.2em]">{code}</p>
+        <p className="text-[42px] leading-none font-semibold tracking-[0.16em] mt-2 tabular-nums pl-[0.16em]">{code}</p>
         <p className="text-sm text-slate2 mt-4 px-2">{t('depHow', RELAYS[relay].name)}</p>
       </Card>
       <Card className="py-1.5">
@@ -75,7 +75,7 @@ export function Finder() {
             </select>
           </div>
           <div className="relative h-60 rounded-3xl bg-ink overflow-hidden grid place-items-center">
-            {ph === 'idle' ? <div className="text-center text-white/80 px-10"><CreditCard size={44} className="mx-auto mb-3" /><p className="text-sm">{t('frameHint')}</p></div>
+            {ph === 'idle' ? <div className="text-center text-white/80 px-10"><CreditCard size={32} strokeWidth={1.7} className="mx-auto mb-3" /><p className="text-sm">{t('frameHint')}</p></div>
               : photoUrl ? <img src={photoUrl} alt="Pièce photographiée" className="absolute inset-0 h-full w-full object-contain bg-slate-900" />
                 : <div className="w-[88%]"><Cni blur={ph === 'done'} doc={doc} /></div>}
             {corners.map((c) => <i key={c} className={cx('absolute h-9 w-9 border-teranga', c)} />)}
