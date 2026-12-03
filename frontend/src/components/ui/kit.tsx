@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
-import { Check, type LucideIcon } from 'lucide-react';
+import { Check, LoaderCircle, type LucideIcon } from 'lucide-react';
 import { cx } from '@/lib/format';
 
 export type BtnVariant = 'primary' | 'gold' | 'outline';
@@ -8,10 +8,10 @@ export const BTN: Record<BtnVariant, string> = {
   gold: 'bg-teranga text-ink hover:bg-teranga-dark active:bg-teranga-dark',
   outline: 'bg-white text-ink border border-line hover:bg-slate-50 active:bg-slate-50',
 };
-interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> { v?: BtnVariant; icon?: LucideIcon }
-export const Btn = ({ v = 'primary', icon: I, children, className, ...p }: BtnProps) => (
-  <button {...p} className={cx('h-[50px] w-full rounded-xl px-4 text-[15px] font-medium flex items-center justify-center gap-2 transition-colors disabled:cursor-not-allowed disabled:opacity-45', BTN[v], className)}>
-    {I && <I size={19} strokeWidth={2} />}{children}
+interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> { v?: BtnVariant; icon?: LucideIcon; loading?: boolean }
+export const Btn = ({ v = 'primary', icon: I, loading = false, disabled, children, className, ...p }: BtnProps) => (
+  <button {...p} disabled={disabled || loading} aria-busy={loading || undefined} className={cx('h-[50px] w-full rounded-xl px-4 text-[15px] font-medium flex items-center justify-center gap-2 transition-colors disabled:cursor-not-allowed disabled:opacity-45', BTN[v], className)}>
+    {loading ? <LoaderCircle size={19} strokeWidth={2} className="animate-spin shrink-0" /> : I && <I size={19} strokeWidth={2} />}{children}
   </button>
 );
 export const Card = ({ className, ...p }: HTMLAttributes<HTMLDivElement>) => <div {...p} className={cx('rounded-2xl bg-white border border-line/80 p-4 shadow-[0_1px_2px_rgba(15,23,42,.035)]', className)} />;

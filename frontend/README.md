@@ -50,13 +50,14 @@ L'accès admin n'est pas proposé sur l'écran public. Pour les tests, ouvrir di
 
 ## Parcours utilisateur
 
-- **Citoyen trouveur :** choisir le type de pièce, la photographier, choisir un Point Relais sur la carte, sélectionner la gratification et remettre la pièce nue avec son code de dépôt. Le responsable du relais la place ensuite dans une enveloppe GISNA.
-- **Citoyen propriétaire :** rechercher avec ses informations, préciser sa correspondance pour distinguer les homonymes, fournir les éléments demandés et soumettre le paiement simulé. Après validation, présenter au relais le code/QR lié au dépôt; le responsable vérifie l'identité sur la pièce originale avant remise.
+- **Connexion de démo :** code OTP local `1234`; aucun SMS ou WhatsApp n'est envoyé.
+- **Citoyen trouveur :** choisir une image de test, sélectionner un Point Relais actif et une gratification, puis transmettre le code de dépôt au responsable. L'aperçu est seulement flouté visuellement.
+- **Citoyen propriétaire :** le résultat de démo est Fatou Sarr (12/04/1995) et nécessite un dépôt sécurisé dans la zone choisie. Le paiement, la capture et le justificatif sont simulés; après approbation locale, le Pass présente le code du même dépôt.
 - **Responsable de Point Relais :** dans Opérations, enregistrer la pièce reçue avec le code de dépôt, la mettre en enveloppe et la conserver; à la récupération, retrouver l'enveloppe avec le même code, contrôler l'identité puis confirmer la remise. Les onglets persistants sont Accueil, Opérations et Options.
-- **Inscription responsable :** saisir le nom et l'adresse de la boutique, fournir un selfie et une photo de façade; les opérations restent verrouillées jusqu'à l'examen manuel de la demande par l'administrateur.
+- **Inscription responsable :** saisir le nom et l'adresse de la boutique, fournir un selfie et une photo de façade; les opérations restent verrouillées jusqu'à l'examen manuel de la demande par l'administrateur. Pour tester seul, une action de démonstration sur l'écran d'attente simule localement l'approbation du Point Relais.
 - **Administrateur :** accès direct à `/admin/connexion` (PIN de démonstration `123457`), puis traitement des paiements, justificatifs, relais et versements. L'accès n'est ni caché de façon sécurisée ni authentifié côté serveur.
 
-Tous ces parcours sont des prototypes frontend. La caméra/lecture QR, l'OTP, les paiements et les validations sont simulés; aucune opération n'est persistée par un backend.
+Tous ces parcours sont des prototypes frontend. La caméra/lecture QR, l'OTP, les paiements et les validations sont simulés. L'état est conservé dans le `localStorage` du navigateur, sans backend ni chiffrement; utiliser uniquement des données et images fictives, et ne transférer aucun argent réel.
 
 ## À faire ensuite
 

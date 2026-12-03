@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Banknote, Camera, Check, CreditCard, EyeOff, Gift, Loader2, MapPin, ShieldCheck, Store, UserRound } from 'lucide-react';
+import { Banknote, Camera, Check, CreditCard, EyeOff, Gift, MapPin, ShieldCheck, Store, UserRound } from 'lucide-react';
 import { cx } from '@/lib/format';
-import { NEAR, RELAYS } from '@/data/relays';
 import { useA, useVk } from '@/context/AppContext';
 import { Btn, Card, Chip, Choice, Row } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
@@ -26,7 +25,7 @@ export function Cni({ blur, doc }: { blur: boolean; doc: string }) {
 }
 
 export function Finder() {
-  const { t, go, setDeposit } = useA();
+  const { t, go, setDeposit, relays, deposit } = useA();
   const [step, setStep] = useState(1);
   const [doc, setDoc] = useState('cni');
   const [ph, setPh] = useState('idle');
@@ -34,10 +33,20 @@ export function Finder() {
   const photoInput = useRef<HTMLInputElement>(null);
   const [relay, setRelay] = useState(0);
   const [reward, setReward] = useState<string | null>(null);
+  const availableRelays = relays.filter((item) => item.st === 'ok');
   const [code] = useState(() => String(1000 + Math.floor(Math.random() * 9000)));
+  useEffect(() => {
+    if (!photoUrl) return;
+    return () => URL.revokeObjectURL(photoUrl);
+  }, [photoUrl]);
   useVk('finder' + step);
   useEffect(() => { if (ph !== 'scan') return; const i = setTimeout(() => setPh('done'), 1900); return () => clearTimeout(i); }, [ph]);
-  const confirm = () => { setDeposit({ relay: RELAYS[relay].name, reward: reward ?? 'prime', code, doc, status: 'pending' }); setStep(3); };
+  const confirm = () => {
+    const selectedRelay = availableRelays[relay];
+    if (!selectedRelay || !reward) return;
+    setDeposit({ relay: selectedRelay.name, reward, code, doc, status: 'pending' });
+    setStep(3);
+  };
   const corners = ['top-3 left-3 border-t-4 border-l-4 rounded-tl-xl', 'top-3 right-3 border-t-4 border-r-4 rounded-tr-xl', 'bottom-3 left-3 border-b-4 border-l-4 rounded-bl-xl', 'bottom-3 right-3 border-b-4 border-r-4 rounded-br-xl'];
 
   if (step === 3) return (
@@ -49,11 +58,20 @@ export function Finder() {
       <Card className="text-center py-6 border-2 border-teranga">
         <p className="text-sm font-bold text-slate2">{t('depCode')}</p>
         <p className="text-[42px] leading-none font-semibold tracking-[0.16em] mt-2 tabular-nums pl-[0.16em]">{code}</p>
-        <p className="text-sm text-slate2 mt-4 px-2">{t('depHow', RELAYS[relay].name)}</p>
+        <p className="text-sm text-slate2 mt-4 px-2">{t('depHow', availableRelays[relay]?.name || '')}</p>
       </Card>
       <Card className="py-1.5">
-        <Row k={t('relayL')} v={RELAYS[relay].name} /><Row k={t('docL')} v={doc === 'pass' ? t('pass') : t('cni')} />
+        <Row k={t('relayL')} v={availableRelays[relay]?.name || '—'} /><Row k={t('docL')} v={doc === 'pass' ? t('pass') : t('cni')} />
         <Row k={t('rewL')} v={reward === 'prime' ? '1 000 FCFA' : '+100 Points Teranga'} />
+      </Card>
+    </Screen>
+  );
+
+  if (step === 1 && deposit && (deposit.status === 'pending' || deposit.status === 'secured')) return (
+    <Screen title={t('fTitle')} footer={<Btn onClick={() => go('pieces')}>{t('piecesT')}</Btn>}>
+      <Card className="space-y-2 text-center py-8">
+        <h2 className="font-extrabold">{deposit.status === 'pending' ? 'Un dépôt est déjà en attente au Point Relais.' : 'Une pièce est déjà sécurisée au Point Relais.'}</h2>
+        <p className="text-sm text-slate2">Code {deposit.code} · {deposit.relay}. Termine ce suivi avant de créer un autre dépôt dans cette démonstration.</p>
       </Card>
     </Screen>
   );
@@ -62,9 +80,9 @@ export function Finder() {
     <Screen title={step === 1 ? t('f1') : t('f2')} step={step} onBack={() => (step === 1 ? go('home') : setStep(1))}
       footer={step === 1 ? (
         ph === 'idle' ? <><input ref={photoInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; setPhotoUrl(URL.createObjectURL(file)); setPh('scan'); }} /><Btn v="gold" icon={Camera} onClick={() => photoInput.current?.click()}>{t('shoot')}</Btn></>
-          : ph === 'scan' ? <Btn v="gold" disabled icon={Loader2}>{t('scanning')}</Btn>
+          : ph === 'scan' ? <Btn v="gold" loading>{t('scanning')}</Btn>
             : <div className="flex gap-3"><Btn v="outline" className="flex-1" onClick={() => { setPh('idle'); setPhotoUrl(null); }}>{t('retake')}</Btn><Btn v="gold" className="flex-[1.4]" onClick={() => setStep(2)}>{t('next')}</Btn></div>
-      ) : <Btn v="gold" disabled={reward === null} onClick={confirm}>{t('next')}</Btn>}>
+      ) : <Btn v="gold" disabled={reward === null || !availableRelays[relay]} onClick={confirm}>{t('next')}</Btn>}>
       {step === 1 ? (
         <>
           <div>
@@ -76,7 +94,7 @@ export function Finder() {
           </div>
           <div className="relative h-60 rounded-3xl bg-ink overflow-hidden grid place-items-center">
             {ph === 'idle' ? <div className="text-center text-white/80 px-10"><CreditCard size={32} strokeWidth={1.7} className="mx-auto mb-3" /><p className="text-sm">{t('frameHint')}</p></div>
-              : photoUrl ? <img src={photoUrl} alt="Pièce photographiée" className="absolute inset-0 h-full w-full object-contain bg-slate-900" />
+              : photoUrl ? <img src={photoUrl} alt="Image de test" className={cx('absolute inset-0 h-full w-full object-contain bg-slate-900', ph === 'done' && 'blur-[6px]')} />
                 : <div className="w-[88%]"><Cni blur={ph === 'done'} doc={doc} /></div>}
             {corners.map((c) => <i key={c} className={cx('absolute h-9 w-9 border-teranga', c)} />)}
             {ph === 'scan' && <i className="absolute left-4 right-4 h-0.5 bg-teranga shadow-scan animate-scan" />}
@@ -92,8 +110,10 @@ export function Finder() {
       ) : (
         <>
           <p className="text-slate2 text-sm">{t('f2s')}</p>
-          <RelayMap list={NEAR} sel={relay} onSel={setRelay} route />
-          <div className="grid grid-cols-1 gap-2">{NEAR.map((r, i) => <Choice compact key={r.name} on={relay === i} onClick={() => setRelay(i)} icon={Store} title={r.name} sub={<span className="inline-flex items-center gap-1"><MapPin size={13} />{`à ${r.dist}`}</span>} />)}</div>
+          {availableRelays.length ? <>
+            <RelayMap list={availableRelays} sel={Math.min(relay, availableRelays.length - 1)} onSel={setRelay} route />
+            <div className="grid grid-cols-1 gap-2">{availableRelays.map((r, i) => <Choice compact key={r.name} on={relay === i} onClick={() => setRelay(i)} icon={Store} title={r.name} sub={<span className="inline-flex items-center gap-1"><MapPin size={13} />{r.dist ? `à ${r.dist}` : r.addr}</span>} />)}</div>
+          </> : <Card className="text-sm text-slate2">Aucun Point Relais actif n’est disponible actuellement.</Card>}
           <h2 className="font-extrabold pt-1">{t('rewT')}</h2>
           <div className="space-y-2">
             <Choice on={reward === 'prime'} onClick={() => setReward('prime')} icon={Banknote} title={t('rewA')} sub={t('rewAs')} />

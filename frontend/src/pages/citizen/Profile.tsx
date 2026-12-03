@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Banknote, ChevronRight, History, KeyRound, LogOut, Settings, Smartphone, Wallet, Waves, Wifi, WifiOff, X } from 'lucide-react';
+import { Banknote, ChevronRight, History, LogOut, Settings, Smartphone, Wallet, Waves, Wifi, WifiOff, X } from 'lucide-react';
 import { N, cx } from '@/lib/format';
 import { LV } from '@/data/levels';
 import { useA, useVk } from '@/context/AppContext';
@@ -9,11 +9,9 @@ import { Locked } from '@/components/ui/Locked';
 import { Preferences } from '@/components/layout/Preferences';
 
 export function Profile() {
-  const { t, authed, phone, displayName, wallet, pts, txs, withdraw, logout, requestAccountRecovery, go } = useA(); useVk('profile');
+  const { t, authed, phone, displayName, wallet, pts, txs, withdraw, logout, go } = useA(); useVk('profile');
   const [sheet, setSheet] = useState(false);
   const [settingsSheet, setSettingsSheet] = useState(false);
-  const [recoverySheet, setRecoverySheet] = useState(false);
-  const [recoveryPhone, setRecoveryPhone] = useState(phone);
   const [online, setOnline] = useState(navigator.onLine);
   const [wm, setWm] = useState<string | null>(null);
   useEffect(() => {
@@ -39,6 +37,7 @@ export function Profile() {
           <div className="mt-3"><div className="h-1.5 rounded-full bg-white/20 overflow-hidden"><i className="block h-full bg-teranga rounded-full transition-all" style={{ width: `${Math.min(100, wallet / 20)}%` }} /></div>
             {!can && <p className="text-xs text-white/75 mt-1.5">{t('need', N(2000 - wallet))}</p>}</div>
           <button disabled={!can} onClick={() => { setWm(null); setSheet(true); }} className="mt-3 h-11 w-full rounded-xl bg-teranga text-ink font-bold flex items-center justify-center gap-2 disabled:opacity-50"><Banknote size={18} />Retirer</button>
+          <p className="mt-2 text-xs text-white/75">Wallet de démonstration : aucun transfert réel n’est effectué.</p>
         </div>
         <Card className="py-3">
           <div className="flex items-center gap-3">
@@ -49,7 +48,6 @@ export function Profile() {
         <Card className="py-1.5">
           <button onClick={() => setSettingsSheet(true)} className="w-full h-12 flex items-center gap-3 text-left text-sm font-bold"><span className="h-9 w-9 rounded-lg bg-baobab/10 text-baobab grid place-items-center"><Settings size={18} /></span><span className="flex-1">Paramètres</span><ChevronRight size={18} className="text-slate2" /></button>
           <button onClick={() => go('pieces')} className="w-full h-12 flex items-center gap-3 text-left text-sm font-bold border-t border-line"><span className="h-9 w-9 rounded-lg bg-baobab/10 text-baobab grid place-items-center"><History size={18} /></span><span className="flex-1">Suivis et historique</span><ChevronRight size={18} className="text-slate2" /></button>
-          <button onClick={() => setRecoverySheet(true)} className="w-full h-12 flex items-center gap-3 text-left text-sm font-bold border-t border-line"><span className="h-9 w-9 rounded-lg bg-baobab/10 text-baobab grid place-items-center"><KeyRound size={18} /></span><span className="flex-1">Récupérer mon compte</span><ChevronRight size={18} className="text-slate2" /></button>
           <button onClick={logout} className="w-full h-12 flex items-center gap-3 text-left text-sm font-bold text-coral border-t border-line"><span className="h-9 w-9 rounded-lg bg-coral/10 grid place-items-center"><LogOut size={18} /></span><span className="flex-1">Se déconnecter</span></button>
         </Card>
         <Card className="py-3">
@@ -66,7 +64,6 @@ export function Profile() {
             <Preferences />
             <Card className="space-y-2">
               <h2 className="font-extrabold">Compte</h2>
-              <button onClick={() => setRecoverySheet(true)} className="w-full h-12 flex items-center gap-3 text-sm font-bold text-left"><KeyRound size={18} className="text-baobab" /><span className="flex-1">Récupérer mon compte</span><ChevronRight size={18} className="text-slate2" /></button>
               <button onClick={logout} className="w-full h-12 flex items-center gap-3 text-sm font-bold text-left text-coral border-t border-line"><LogOut size={18} /><span>Se déconnecter</span></button>
             </Card>
           </Screen>
@@ -79,16 +76,6 @@ export function Profile() {
             <Choice on={wm === 'Wave'} onClick={() => setWm('Wave')} icon={Waves} title="Wave" />
             <Choice on={wm === 'Orange Money'} onClick={() => setWm('Orange Money')} icon={Smartphone} title="Orange Money" />
             <Btn disabled={!wm} onClick={() => { if (wm) withdraw(wm); setSheet(false); }}>{t('wdBtn', N(wallet))}</Btn>
-          </div>
-        </div>
-      )}
-      {recoverySheet && (
-        <div className="absolute inset-0 bg-ink/50 flex items-end z-30 animate-fade" onClick={() => setRecoverySheet(false)}>
-          <div className="w-full rounded-t-3xl bg-sable p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between"><h2 className="font-extrabold text-lg">Récupération du compte</h2><button aria-label="Fermer" onClick={() => setRecoverySheet(false)} className="h-11 w-11 grid place-items-center rounded-full bg-white border border-line"><X size={20} /></button></div>
-            <p className="text-sm text-slate2">Saisissez le numéro associé à votre compte. Un code de vérification vous sera envoyé.</p>
-            <div><label className="block text-sm font-bold mb-1.5">Numéro de téléphone</label><input className="fld" inputMode="tel" value={recoveryPhone} onChange={(e) => setRecoveryPhone(e.target.value)} /></div>
-            <Btn icon={KeyRound} disabled={recoveryPhone.replace(/\s/g, '').length < 9} onClick={() => { requestAccountRecovery(recoveryPhone); setRecoverySheet(false); go('otp'); }}>Envoyer le code</Btn>
           </div>
         </div>
       )}

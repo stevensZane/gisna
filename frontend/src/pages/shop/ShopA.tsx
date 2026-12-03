@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CheckCircle2, Package, ScanLine } from 'lucide-react';
-import { ENV, RELAYS } from '@/data/relays';
+import { ENV } from '@/data/relays';
 import { useA, useVk } from '@/context/AppContext';
 import { Btn, Card, Label } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
@@ -41,7 +41,7 @@ export function ShopA() {
       <Card className="space-y-2">
         <p className="text-xs font-bold text-slate2">{t('depCodeS')}</p>
         <p className="text-3xl font-black tracking-[0.18em] tabular-nums">{code}</p>
-        <p className="border-t border-line pt-3 text-sm font-bold">{ENV} · {RELAYS[1].name}</p>
+        <p className="border-t border-line pt-3 text-sm font-bold">{ENV} · {deposit?.relay}</p>
       </Card>
     </Screen>
   );

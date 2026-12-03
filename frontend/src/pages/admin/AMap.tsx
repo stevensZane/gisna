@@ -7,7 +7,7 @@ import { Legend, RelayMap } from '@/components/map/RelayMap';
 
 export function AMap() {
   const { t, relays, reviewShop } = useA(); useVk('a_map');
-  const [sel, setSel] = useState(4);
+  const [sel, setSel] = useState(() => relays.reduce((selected, relay, index) => relay.st === 'pending' ? index : selected, 0));
   const R = relays[sel];
   if (!R) return <Screen title={t('aMap')}><Card>{t('nothing')}</Card></Screen>;
   const statusKey = R.st === 'ok' ? 'active' : R.st === 'rejected' ? 'rejected' : 'inVal';

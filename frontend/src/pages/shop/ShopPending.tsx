@@ -1,14 +1,14 @@
 import { Clock3, LogOut, Pencil, ShieldCheck, XCircle } from 'lucide-react';
 import { useA, useVk } from '@/context/AppContext';
+import { findShopRelay } from '@/lib/relay';
 import { Btn, Card, Chip } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 
 export function ShopPending() {
-  const { phone, displayName, relays, logout, go } = useA();
+  const { phone, relays, logout, go, reviewShop } = useA();
   useVk('shopPending');
-  const application = relays.find((relay) => relay.ownerPhone
-    ? relay.ownerPhone.replace(/\D/g, '') === phone.replace(/\D/g, '')
-    : relay.mgr === displayName);
+  const application = findShopRelay(relays, phone);
+  const applicationIndex = application ? relays.indexOf(application) : -1;
   const rejected = application?.st === 'rejected';
 
   return (
@@ -25,7 +25,7 @@ export function ShopPending() {
           {!application
             ? 'Aucune demande de Point Relais n’est associée à ce compte. Déconnectez-vous puis reprenez la création du compte responsable.'
             : rejected
-            ? 'La demande n’a pas été approuvée. Contactez GISNA pour connaître les éléments à corriger avant de présenter une nouvelle demande.'
+            ? 'La demande n’a pas été approuvée. Modifiez les informations à corriger, puis renvoyez-la pour examen.'
             : 'Votre compte responsable est créé. L’accès aux opérations sera activé après vérification de votre selfie et de la photo de votre boutique.'}
         </p>
       </div>
@@ -45,6 +45,12 @@ export function ShopPending() {
         <ShieldCheck size={19} className="mt-0.5 shrink-0 text-baobab" />
         <p className="text-sm leading-relaxed text-slate2">La validation confirme que la boutique existe et que la personne inscrite en est bien la responsable. Cette vérification est simulée et gérée localement dans cette version.</p>
       </Card>
+      {application && application.st !== 'ok' && (
+        <Card className="space-y-3 border-dashed border-teranga/60 bg-teranga/5">
+          <div><p className="font-semibold">Tester le profil sans administrateur</p><p className="mt-1 text-sm leading-relaxed text-slate2">Cette action simule l’approbation sur cet appareil pour te laisser essayer les opérations. Elle ne vérifie pas réellement la boutique et n’envoie aucune donnée à un serveur.</p></div>
+          <Btn v="outline" icon={ShieldCheck} onClick={() => { reviewShop(applicationIndex, true); go('shopHome'); }}>Simuler l’approbation et ouvrir le profil</Btn>
+        </Card>
+      )}
     </Screen>
   );
 }

@@ -1,6 +1,6 @@
 import { LogOut, MapPin, Pencil, UserRound } from 'lucide-react';
-import { RELAYS } from '@/data/relays';
 import { useA, useVk } from '@/context/AppContext';
+import { findShopRelay } from '@/lib/relay';
 import { Card, Chip } from '@/components/ui/kit';
 import { Preferences } from '@/components/layout/Preferences';
 import { Screen } from '@/components/ui/Screen';
@@ -8,9 +8,7 @@ import { Screen } from '@/components/ui/Screen';
 export function ShopOptions() {
   const { logout, displayName, phone, relays, go } = useA();
   useVk('shopOptions');
-  const relay = relays.find((item) => item.ownerPhone
-    ? item.ownerPhone.replace(/\D/g, '') === phone.replace(/\D/g, '')
-    : item.mgr === displayName) || RELAYS[1];
+  const relay = findShopRelay(relays, phone);
 
   return (
     <Screen title="Paramètres">
@@ -21,7 +19,7 @@ export function ShopOptions() {
 
       <section className="space-y-2.5">
         <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-slate2">Point Relais</h2>
-        <Card className="space-y-3">
+        {relay ? <Card className="space-y-3">
           <div className="flex items-start gap-3">
             <span className="h-10 w-10 shrink-0 rounded-xl bg-baobab/10 text-baobab grid place-items-center"><MapPin size={19} strokeWidth={1.8} /></span>
             <div className="min-w-0">
@@ -30,8 +28,8 @@ export function ShopOptions() {
               {relay.hours && <p className="text-sm text-slate2 mt-1">{relay.hours}</p>}
             </div>
           </div>
-          {relay.ownerPhone && <button onClick={() => go('shopApply')} className="w-full h-10 border-t border-line pt-2 flex items-center gap-2 text-sm font-semibold text-baobab"><Pencil size={16} />Modifier la demande</button>}
-        </Card>
+          <button onClick={() => go('shopApply')} className="w-full h-10 border-t border-line pt-2 flex items-center gap-2 text-sm font-semibold text-baobab"><Pencil size={16} />Modifier la demande</button>
+        </Card> : <Card className="text-sm text-slate2">Aucune demande de Point Relais n’est associée à ce numéro.</Card>}
       </section>
 
       <section className="space-y-2.5">

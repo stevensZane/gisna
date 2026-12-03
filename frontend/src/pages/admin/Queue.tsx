@@ -23,7 +23,7 @@ export function Queue({ kind }: { kind: 'pay' | 'proof' }) {
               <p className="text-sm text-slate2">{kind === 'pay' ? `${t('refShort')} ${i.ref}, ${i.when}` : `${t('ninIn')} ${i.nin}`}</p></div>
               {i.status !== 'pending' && <Chip tone={i.status === 'ok' ? 'green' : 'red'}>{t(i.status === 'ok' ? 'approved' : 'rejected')}</Chip>}</div>
             <button onClick={() => setView(i)} className="text-sm font-bold text-baobab underline h-9">{t(kind === 'pay' ? 'viewShot' : 'viewProof')}</button>
-            {i.status === 'pending' && <div className="grid grid-cols-2 gap-2.5"><Btn v="outline" className="h-12" icon={XCircle} onClick={() => decide(kind, i.id, false)}>{t('reject')}</Btn><Btn className="h-12" icon={Check} onClick={() => decide(kind, i.id, true)}>{t('approve')}</Btn></div>}
+            {i.status === 'pending' && <div className="grid grid-cols-2 gap-2.5"><Btn v="outline" className="h-12" icon={XCircle} onClick={() => { decide(kind, i.id, false); setF('done'); }}>{t('reject')}</Btn><Btn className="h-12" icon={Check} onClick={() => { decide(kind, i.id, true); setF('done'); }}>{t('approve')}</Btn></div>}
           </Card>))}</div>
       </Wrap></Screen>
       {view && (
@@ -31,8 +31,8 @@ export function Queue({ kind }: { kind: 'pay' | 'proof' }) {
           <div className="w-full max-w-sm rounded-3xl bg-white p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between"><h2 className="font-extrabold">{t(kind === 'pay' ? 'viewShot' : 'viewProof')}</h2><button aria-label="Fermer" onClick={() => setView(null)} className="h-11 w-11 grid place-items-center rounded-full bg-sable border border-line"><X size={20} /></button></div>
             {kind === 'pay'
-              ? <div className="rounded-2xl border border-line bg-sable p-4 text-center space-y-1"><CheckCircle2 className="mx-auto text-baobab" size={34} /><p className="text-2xl font-extrabold">{N(view.amount)} FCFA</p><p className="text-sm text-slate2">GISNA, 77 000 00 00</p><p className="text-sm font-bold">{view.ref}</p><p className="text-xs text-slate2">{view.method}, {view.when}</p></div>
-              : <div className="rounded-2xl border border-line bg-sable h-48 grid place-items-center text-slate2"><UserRound size={72} /></div>}
+              ? <><p className="text-xs leading-relaxed text-slate2">Aucune capture réelle n’a été téléversée. Ces informations sont fictives et ne prouvent aucun transfert.</p><div className="rounded-2xl border border-line bg-sable p-4 text-center space-y-1"><CheckCircle2 className="mx-auto text-baobab" size={34} /><p className="text-2xl font-extrabold">{N(view.amount)} FCFA</p><p className="text-sm font-bold">{view.ref}</p><p className="text-xs text-slate2">{view.method}, {view.when}</p></div></>
+              : <><p className="text-xs leading-relaxed text-slate2">Aucun fichier réel n’a été téléversé. Les informations du justificatif sont des données de démonstration.</p><div className="rounded-2xl border border-line bg-sable h-48 grid place-items-center text-slate2"><UserRound size={72} /></div></>}
           </div>
         </div>
       )}

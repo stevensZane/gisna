@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CheckCircle2, PackageCheck, ScanLine, ShieldCheck } from 'lucide-react';
 import { N } from '@/lib/format';
 import { ENV } from '@/data/relays';
+import { findShopRelay } from '@/lib/relay';
 import { useA, useVk } from '@/context/AppContext';
 import { Btn, Card, Label } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
@@ -14,13 +15,14 @@ const depositCodeFromScan = (value: string) => {
 };
 
 export function ShopB() {
-  const { t, go, deposit, closeRetrait, shopWallet } = useA();
+  const { t, go, deposit, closeRetrait, shopWallet, phone, relays } = useA();
   useVk('shopB');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [identityVerified, setIdentityVerified] = useState(false);
   const [done, setDone] = useState(false);
-  const found = !!deposit && deposit.status === 'secured' && depositCodeFromScan(code) === deposit.code;
+  const shopRelay = findShopRelay(relays, phone);
+  const found = !!deposit && deposit.status === 'secured' && depositCodeFromScan(code) === deposit.code && deposit.relay === shopRelay?.name;
 
   const confirmHandover = () => {
     if (!found) {
@@ -53,7 +55,7 @@ export function ShopB() {
       <Card className="space-y-2 text-center">
         <p className="text-xs font-bold text-slate2">{t('depCodeS')}</p>
         <p className="text-3xl font-black tracking-[0.18em] tabular-nums">{deposit?.code}</p>
-        <p className="text-sm font-bold">{ENV}</p>
+        <p className="text-sm font-bold">{ENV} · {deposit?.relay}</p>
       </Card>
       <Card className="flex items-center justify-between"><span className="text-sm font-semibold text-slate2">{t('newBal')}</span><span className="font-extrabold tabular-nums">{N(shopWallet)} FCFA</span></Card>
     </Screen>

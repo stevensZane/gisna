@@ -13,7 +13,7 @@ export type Status = 'pending' | 'ok' | 'ko';
 export interface Relay {
   name: string; dist?: string; x: number; y: number; st: 'ok' | 'pending' | 'rejected'; stock: number;
   mgr: string; addr: string; mark?: string; hours?: string;
-  selfie?: string; shopPhoto?: string; ownerPhone?: string;
+  selfie?: string; shopPhoto?: string; ownerPhone?: string; wallet?: number;
 }
 export interface Level { n: string; min: number; I: LucideIcon }
 export interface Tx { k: 'prime' | 'wd'; a: number; m?: string }
@@ -45,7 +45,6 @@ export interface AppCtx {
   addPayment: (p: Payment) => void; addProof: (p: Proof) => void;
   decide: (kind: 'pay' | 'proof', id: string, ok: boolean) => void;
   reviewShop: (i: number, approved: boolean) => void; togglePaid: (id: string) => void;
-  requestAccountRecovery: (phone: string) => void;
   setLang: (lang: Lang) => void;
   setTheme: (theme: Theme) => void;
 }
