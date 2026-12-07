@@ -1,122 +1,144 @@
-import type { ChangeEvent } from 'react';
-import { useState } from 'react';
-import { BellRing, Camera, Check, CheckCircle2, ChevronRight, EyeOff, FileUp, Lock, Search, SearchX, ShieldCheck, Smartphone, Wallet, Waves } from 'lucide-react';
-import { cx } from '@/lib/format';
-import { ENV, ZONES } from '@/data/relays';
+import { useEffect, useState } from 'react';
+import { Banknote, ChevronRight, Lock, Search, ShieldCheck, Smartphone, Waves } from 'lucide-react';
 import { useA, useVk } from '@/context/AppContext';
-import { Btn, Card, Label } from '@/components/ui/kit';
+import { apiGet, apiPost } from '@/lib/api';
+import { Btn, Card, Choice, Label } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 
+type CatalogItem = { id: string; code?: string; label_fr?: string; name?: string; level?: string };
+type SearchResponse = { search_id: string; result: 'none' | 'one' | 'several'; match: { found_report_id: string; relay_id: string; document_type_id: string; status: string } | null };
+type ClaimResponse = { id: string; status: string };
+type PaymentResponse = { id: string; claim_id: string; amount_xof: number; provider: string; reference: string; status: string };
+
 export function Owner() {
-  const { t, go, setRecovery, flash, addPayment, addProof, deposit, recovery, payments, proofs, relays } = useA();
+  const { go, relays, addPayment, setRecovery } = useA();
+  const [documents, setDocuments] = useState<CatalogItem[]>([]);
+  const [zones, setZones] = useState<CatalogItem[]>([]);
+  const [documentId, setDocumentId] = useState('');
+  const [zoneId, setZoneId] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [lostDate, setLostDate] = useState('');
+  const [ninLast4, setNinLast4] = useState('');
+  const [provider, setProvider] = useState<'wave' | 'orange_money' | null>(null);
+  const [reference, setReference] = useState('');
+  const [searchResult, setSearchResult] = useState<SearchResponse | null>(null);
+  const [claimId, setClaimId] = useState('');
   const [step, setStep] = useState(1);
-  const [f, setF] = useState({ fn: 'Fatou', ln: 'Sarr', dob: '1995-04-12', zone: 'Liberté 6', date: new Date().toISOString().slice(0, 10) });
-  const [nin, setNin] = useState('');
-  const [proof, setProof] = useState(0);
-  const [up, setUp] = useState('none');
-  const [pm, setPm] = useState<string | null>(null);
-  const [shot, setShot] = useState('none');
-  const [ref, setRef] = useState('');
-  const [disambiguated, setDisambiguated] = useState(false);
-  const comparisonText = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  const depositRelay = deposit ? relays.find((relay) => relay.name === deposit.relay) : undefined;
-  const zoneMatchesRelay = !!depositRelay && comparisonText(depositRelay.addr).includes(comparisonText(f.zone));
-  const identityMatchesDemoRecord = comparisonText(f.fn) === 'fatou' && comparisonText(f.ln) === 'sarr' && f.dob === '1995-04-12';
-  const match = deposit?.status === 'secured' && zoneMatchesRelay && identityMatchesDemoRecord;
-  const set = (k: string) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const value = e.target.value;
-    setF((current) => ({ ...current, [k]: value }));
-    if (k === 'dob') setDisambiguated(false);
-  };
-  useVk('owner' + step);
-  const upload = () => { setUp('loading'); setTimeout(() => setUp('ok'), 1100); };
-  const ready = nin.length === 4 && up === 'ok' && pm && shot === 'ok' && ref.length >= 4;
-  const userPayment = payments.find((payment) => payment.id === 'p-user');
-  const userProof = proofs.find((item) => item.id === 'j-user');
-  const hasRejectedReview = userPayment?.status === 'ko' || userProof?.status === 'ko';
-  const reviewPending = recovery?.status === 'awaiting' && !hasRejectedReview && (userPayment?.status === 'pending' || userProof?.status === 'pending');
-  const pay = () => {
-    if (!deposit || deposit.status !== 'secured') {
-      flash('Aucune pièce sécurisée ne correspond à cette demande.');
-      return;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      apiGet<CatalogItem[]>('/api/relays/catalog/document-types'),
+      apiGet<CatalogItem[]>('/api/relays/catalog/zones'),
+    ]).then(([documentItems, zoneItems]) => {
+      if (!active) return;
+      setDocuments(documentItems);
+      setDocumentId(documentItems[0]?.id ?? '');
+      setZones(zoneItems);
+      setZoneId(zoneItems.find((zone) => zone.level === 'quartier')?.id ?? zoneItems[0]?.id ?? '');
+    }).catch((loadError: Error) => { if (active) setError(loadError.message); });
+    return () => { active = false; };
+  }, []);
+  useVk(`owner${step}`);
+
+  const runSearch = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await apiPost<SearchResponse>('/api/claims/search', {
+        document_type_id: documentId,
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        birth_date: birthDate,
+        zone_id: zoneId || null,
+        lost_on: lostDate || null,
+      });
+      setSearchResult(result);
+      if (result.result === 'one' && result.match) setStep(2);
+      else if (result.result === 'several') setError('Plusieurs pièces correspondent. Précisez la zone de recherche.');
+    } catch (searchError) {
+      setError(searchError instanceof Error ? searchError.message : 'La recherche a échoué.');
+    } finally {
+      setBusy(false);
     }
-    addPayment({ id: 'p-user', name: `${f.fn.trim()} ${f.ln.trim()}`, amount: 2500, method: pm ?? 'Wave', ref, when: "À l'instant", status: 'pending' });
-    addProof({ id: 'j-user', name: `${f.fn.trim()} ${f.ln.trim()}`, type: t('proofs')[proof], nin, status: 'pending' });
-    setRecovery({ code: deposit.code, env: ENV, status: 'awaiting' });
-    go('payWait');
-  };
-  const back = () => {
-    if (step === 1) go('home');
-    else if (step === 2) { setDisambiguated(false); setStep(1); }
-    else setStep(2);
   };
 
-  if (reviewPending) return <Screen title={t('claim')} footer={<Btn onClick={() => go('payWait')}>{t('seeStatus')}</Btn>}><Card className="text-center py-8"><p className="font-bold">Le paiement et le justificatif de démonstration sont en cours d’examen.</p></Card></Screen>;
-  if (recovery?.status === 'ready' && recovery.code === deposit?.code) return <Screen title={t('claim')} footer={<Btn onClick={() => go('pass')}>{t('seePass')}</Btn>}><Card className="text-center py-8"><p className="font-bold">Le Pass de démonstration est déjà prêt.</p></Card></Screen>;
+  const verifyNin = async () => {
+    if (!searchResult?.match) return;
+    setBusy(true);
+    setError('');
+    try {
+      const claim = await apiPost<ClaimResponse>('/api/claims', {
+        lost_search_id: searchResult.search_id,
+        found_report_id: searchResult.match.found_report_id,
+      });
+      setClaimId(claim.id);
+      await apiPost<ClaimResponse>(`/api/claims/${claim.id}/verify-nin`, { nin_last4: ninLast4 });
+      setStep(3);
+    } catch (verifyError) {
+      setError(verifyError instanceof Error ? verifyError.message : 'La vérification du NIN a échoué.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  if (step === 1) return (
-    <Screen title={t('oTitle')} step={1} onBack={back} footer={<Btn icon={Search} disabled={!f.fn || !f.ln || !f.dob || !f.date} onClick={() => setStep(2)}>{t('searchBtn')}</Btn>}>
-      <Card className="flex items-center gap-3 bg-baobab/5 border-baobab/20"><Lock size={20} className="text-baobab shrink-0" /><p className="text-sm font-semibold">{t('privacy')}</p></Card>
-      <Card className="text-sm text-slate2">{t('demoHint')}</Card>
-      <div><Label htmlFor="owner-first-name">{t('fn')}</Label><input id="owner-first-name" className="fld" value={f.fn} onChange={set('fn')} /></div>
-      <div><Label htmlFor="owner-last-name">{t('ln')}</Label><input id="owner-last-name" className="fld" value={f.ln} onChange={set('ln')} /></div>
-      <div className="grid grid-cols-2 gap-3">
-        <div><Label htmlFor="owner-date-of-birth">{t('dob')}</Label><input id="owner-date-of-birth" type="date" className="fld px-3" value={f.dob} onChange={set('dob')} /></div>
-        <div><Label htmlFor="owner-lost-date">{t('lostOn')}</Label><input id="owner-lost-date" type="date" className="fld px-3" value={f.date} onChange={set('date')} /></div>
-      </div>
-      <div><Label htmlFor="owner-zone">{t('zone')}</Label><select id="owner-zone" className="fld" value={f.zone} onChange={set('zone')}>{ZONES.map((z) => <option key={z}>{z}</option>)}</select></div>
-    </Screen>
-  );
-
-  if (step === 2) return (
-    <Screen title={t('oTitle')} step={2} onBack={back}
-      footer={match ? <Btn icon={ChevronRight} onClick={() => disambiguated ? setStep(3) : setDisambiguated(true)}>{disambiguated ? t('claim') : 'Préciser ma correspondance'}</Btn> : <Btn v="outline" onClick={() => setStep(1)}>{t('editS')}</Btn>}>
-      {match ? (
-        <Card className="border-2 border-baobab bg-baobab/5 text-center py-8 space-y-3 animate-fade">
-          <div className="mx-auto h-16 w-16 rounded-full bg-baobab text-white grid place-items-center"><ShieldCheck size={34} /></div>
-          <h2 className="text-2xl font-extrabold text-baobab">{disambiguated ? t('good') : 'Correspondance possible'}</h2>
-          <p className="font-medium px-1">{disambiguated ? t('goodTxt', f.zone) : 'Confirmez la date de naissance pour poursuivre avec le résultat de démonstration.'}</p>
-          {!disambiguated && <div className="text-left pt-2"><Label htmlFor="owner-match-date-of-birth">Date de naissance</Label><input id="owner-match-date-of-birth" type="date" className="fld" value={f.dob} onChange={set('dob')} /></div>}
-          {disambiguated && <p className="text-sm text-slate2 flex items-center justify-center gap-1.5"><EyeOff size={16} />{t('noPic')}</p>}
-        </Card>
-      ) : (
-        <Card className="text-center py-8 space-y-3 animate-fade">
-          <div className="mx-auto h-16 w-16 rounded-full bg-slate-100 text-slate2 grid place-items-center"><SearchX size={32} /></div>
-          <h2 className="text-xl font-extrabold">{t('noMatch')}</h2>
-          <p className="text-sm text-slate2 px-2">{t('noMatchTxt')}</p>
-          <Btn v="gold" icon={BellRing} onClick={() => flash(t('alertOn'))}>{t('alertMe')}</Btn>
-        </Card>
-      )}
-    </Screen>
-  );
+  const submitPayment = async () => {
+    if (!claimId || !provider) return;
+    setBusy(true);
+    setError('');
+    try {
+      const payment = await apiPost<PaymentResponse>('/api/payments/submit', {
+        claim_id: claimId,
+        amount_xof: 2500,
+        provider,
+        reference: reference.trim(),
+        idempotency_key: crypto.randomUUID(),
+      });
+      addPayment({
+        id: payment.id,
+        claimId: payment.claim_id,
+        name: `${firstName} ${lastName}`.trim(),
+        amount: payment.amount_xof,
+        method: payment.provider === 'orange_money' ? 'Orange Money' : 'Wave',
+        ref: payment.reference,
+        when: new Date().toLocaleString('fr-FR'),
+        status: 'pending',
+      });
+      setRecovery({ code: claimId, claimId, relayId: searchResult?.match?.relay_id, env: '', status: 'awaiting' });
+      go('payWait');
+    } catch (paymentError) {
+      setError(paymentError instanceof Error ? paymentError.message : 'La soumission du paiement a échoué.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <Screen title={t('claim')} step={3} onBack={back}
-      footer={<Btn icon={Lock} disabled={!ready} onClick={pay}>{t('sendPay')}</Btn>}>
-      <Card className="space-y-3">
-        <div className="flex items-center gap-3"><span className="h-10 w-10 rounded-xl bg-baobab text-white grid place-items-center"><Lock size={20} /></span><div><p className="text-xs font-bold text-slate2">{t('l1')}</p><p className="font-extrabold">{t('l1t')}</p></div></div>
-        <input id="owner-nin" className="fld text-center text-3xl font-extrabold tracking-[0.5em] pl-[0.5em]" inputMode="numeric" maxLength={4} placeholder="0000" aria-label={t('l1t')} value={nin} onChange={(e) => setNin(e.target.value.replace(/\D/g, '').slice(0, 4))} />
-      </Card>
-      <Card className="space-y-3">
-        <div className="flex items-center gap-3"><span className="h-10 w-10 rounded-xl bg-baobab text-white grid place-items-center"><FileUp size={20} /></span><div><p className="text-xs font-bold text-slate2">{t('l2')}</p><p className="font-extrabold">{t('l2t')}</p></div></div>
-        <div className="space-y-2">{t('proofs').map((p: string, i: number) => (
-          <button key={p} onClick={() => setProof(i)} aria-pressed={proof === i} className={cx('w-full min-h-12 px-4 rounded-xl border-2 text-left text-sm font-bold flex items-center justify-between', proof === i ? 'border-baobab bg-baobab/5' : 'border-line')}>{p}{proof === i && <Check size={18} className="text-baobab" />}</button>
-        ))}</div>
-        {up === 'ok' ? <p className="h-12 rounded-xl bg-baobab/10 text-baobab font-bold flex items-center justify-center gap-2"><CheckCircle2 size={20} />{t('added')}</p>
-          : <Btn v="outline" className="h-12" icon={FileUp} loading={up === 'loading'} onClick={upload}>{up === 'loading' ? t('uploading') : t('upload')}</Btn>}
-      </Card>
-      <Card className="space-y-3">
-        <div className="flex items-center gap-3"><span className="h-10 w-10 rounded-xl bg-teranga text-ink grid place-items-center"><Wallet size={20} /></span><div><p className="text-xs font-bold text-slate2">{t('payT')}</p><p className="font-extrabold">2 500 FCFA</p></div></div>
-        <div className="grid grid-cols-2 gap-2.5">
-          {([['Wave', Waves], ['Orange Money', Smartphone]] as const).map(([n, I]) => (
-            <button key={n} onClick={() => setPm(n)} aria-pressed={pm === n} className={cx('h-16 rounded-xl border-2 font-bold flex items-center justify-center gap-2 text-sm', pm === n ? 'border-baobab bg-baobab/5' : 'border-line')}><I size={20} />{n}</button>
-          ))}
-        </div>
-        <p className="text-sm text-slate2">{t('payHow')}</p>
-        <input className="fld" placeholder={t('refL')} aria-label={t('refL')} value={ref} onChange={(e) => setRef(e.target.value.toUpperCase().slice(0, 20))} />
-        {shot === 'ok' ? <p className="h-12 rounded-xl bg-baobab/10 text-baobab font-bold flex items-center justify-center gap-2"><CheckCircle2 size={20} />{t('shotOk')}</p>
-          : <Btn v="outline" className="h-12" icon={Camera} loading={shot === 'loading'} onClick={() => { setShot('loading'); setTimeout(() => setShot('ok'), 1000); }}>{shot === 'loading' ? 'Capture en cours…' : t('shotAdd')}</Btn>}
-      </Card>
+    <Screen title="Recherche privée" step={step} onBack={() => step === 1 ? go('home') : setStep(step - 1)}
+      footer={step === 1 ? <Btn icon={Search} loading={busy} disabled={!documentId || !firstName.trim() || !lastName.trim() || !birthDate} onClick={() => void runSearch()}>Rechercher</Btn>
+        : step === 2 ? <Btn icon={Lock} loading={busy} disabled={ninLast4.length !== 4 || !searchResult?.match} onClick={() => void verifyNin()}>Vérifier les 4 chiffres</Btn>
+          : <Btn icon={ChevronRight} loading={busy} disabled={!provider || reference.trim().length < 3} onClick={() => void submitPayment()}>Soumettre la référence</Btn>}>
+      {step === 1 ? <>
+        <Card className="text-sm text-slate2">La recherche compare les critères avec les pièces sécurisées enregistrées sur GISNA.</Card>
+        <div><Label htmlFor="owner-first">Prénom</Label><input id="owner-first" className="fld" autoComplete="given-name" value={firstName} onChange={(event) => setFirstName(event.target.value)} /></div>
+        <div><Label htmlFor="owner-last">Nom</Label><input id="owner-last" className="fld" autoComplete="family-name" value={lastName} onChange={(event) => setLastName(event.target.value)} /></div>
+        <div className="grid grid-cols-2 gap-3"><div><Label htmlFor="owner-birth">Date de naissance</Label><input id="owner-birth" type="date" className="fld" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} /></div><div><Label htmlFor="owner-lost">Date de perte (facultatif)</Label><input id="owner-lost" type="date" className="fld" value={lostDate} onChange={(event) => setLostDate(event.target.value)} /></div></div>
+        <div><Label htmlFor="owner-document">Type de pièce</Label><select id="owner-document" className="fld" value={documentId} onChange={(event) => setDocumentId(event.target.value)}><option value="">Sélectionner</option>{documents.map((item) => <option key={item.id} value={item.id}>{item.label_fr}</option>)}</select></div>
+        <div><Label htmlFor="owner-zone">Zone de perte</Label><select id="owner-zone" className="fld" value={zoneId} onChange={(event) => setZoneId(event.target.value)}><option value="">Toutes les zones</option>{zones.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.level})</option>)}</select></div>
+        {searchResult && searchResult.result === 'none' && <Card className="text-sm text-slate2">Aucune correspondance pour ces critères dans les dossiers actuellement sécurisés.</Card>}
+      </> : step === 2 ? <>
+        <Card className="space-y-2 text-center"><ShieldCheck size={34} className="mx-auto text-baobab" /><h2 className="font-extrabold">Une correspondance a été trouvée</h2><p className="text-sm text-slate2">La pièce est sécurisée au point relais {relays.find((relay) => relay.id === searchResult?.match?.relay_id)?.name ?? ''}. Le NIN doit être vérifié avant toute demande de paiement.</p></Card>
+        <div><Label htmlFor="owner-nin">4 derniers chiffres du NIN</Label><input id="owner-nin" className="fld text-center text-2xl tracking-[0.3em]" inputMode="numeric" maxLength={4} value={ninLast4} onChange={(event) => setNinLast4(event.target.value.replace(/\D/g, '').slice(0, 4))} /></div>
+      </> : <>
+        <Card className="space-y-2"><div className="flex items-center gap-2 font-bold"><Banknote size={20} />Montant demandé par le backend: 2 500 FCFA</div><p className="text-sm text-slate2">Soumettre une référence ne confirme pas le transfert. Un rôle Finance doit vérifier le paiement avant l’émission d’un Pass.</p></Card>
+        <div className="grid grid-cols-2 gap-2"><Choice on={provider === 'wave'} onClick={() => setProvider('wave')} icon={Waves} title="Wave" /><Choice on={provider === 'orange_money'} onClick={() => setProvider('orange_money')} icon={Smartphone} title="Orange Money" /></div>
+        <div><Label htmlFor="owner-payment-reference">Référence de transaction</Label><input id="owner-payment-reference" className="fld" autoComplete="off" value={reference} onChange={(event) => setReference(event.target.value.slice(0, 120))} /></div>
+      </>}
+      {error && <p role="alert" className="text-sm font-semibold text-coral">{error}</p>}
     </Screen>
   );
 }

@@ -15,7 +15,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { t, go, scr } = useA();
   const { mode, voice, toast, clearVoice } = useShell();
-  const showProfileChrome = scr !== 'otp' && scr !== 'shopApply';
+  const showProfileChrome = scr !== 'otp';
   const tab: ScreenKey = ['pieces', 'pass', 'payWait'].includes(scr) ? 'pieces' : scr === 'profile' ? 'profile' : scr === 'map' ? 'map' : 'home';
   const pos = mode === 'admin' ? 'right-5 bottom-5' : 'left-1/2 -translate-x-1/2 bottom-24';
 

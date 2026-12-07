@@ -1,22 +1,21 @@
-import { Banknote, FileCheck, Package, Store } from 'lucide-react';
+import { Banknote, Store } from 'lucide-react';
 import { N } from '@/lib/format';
 import { useA, useVk } from '@/context/AppContext';
-import { Card, Row, Wrap } from '@/components/ui/kit';
+import { Card, Wrap } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 
 export function ADash() {
-  const { t, go, payments, proofs, relays, stock, count, payouts } = useA(); useVk('a_dash');
-  const K = [['kStock', stock, Package, null], ['kPay', payments.filter((p) => p.status === 'pending').length, Banknote, 'a_pay'], ['kProof', proofs.filter((p) => p.status === 'pending').length, FileCheck, 'a_proofs'], ['kRelay', `${relays.filter((r) => r.st === 'ok').length}/${relays.length}`, Store, 'a_map']] as const;
+  const { t, go, payments, relays } = useA();
+  useVk('a_dash');
+  const pendingPayments = payments.filter((payment) => payment.status === 'pending').length;
+  const activeRelays = relays.filter((relay) => relay.st === 'ok').length;
   return (
     <Screen title={t('aDash')}><Wrap>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{K.map(([k, v, I, to]) => (
-        <button key={k} disabled={!to} onClick={() => to && go(to)} className="text-left rounded-2xl bg-white border border-line p-4 disabled:cursor-default active:scale-[.98] transition"><I size={22} className="text-baobab" /><p className="text-3xl font-extrabold mt-2 tabular-nums">{v}</p><p className="text-xs font-semibold text-slate2 mt-0.5">{t(k)}</p></button>))}</div>
-      <div className="grid md:grid-cols-2 gap-4">
-        <Card className="py-2"><div className="flex items-center justify-between py-2"><h2 className="font-extrabold">Activité du service</h2></div>
-          <Row k={t('kDep')} v="12" /><Row k={t('kMatch')} v="38 %" /><Row k={t('kConv')} v="71 %" /><Row k={t('kDelay')} v="2,4 jours" /></Card>
-        <Card className="py-2"><h2 className="font-extrabold py-2">{t('kTotal')}</h2>
-          <Row k={t('kSecured')} v={N(count)} /><Row k={t('toPay')} v={`${N(payouts.filter((p) => !p.paid).reduce((s, p) => s + p.amount, 0))} FCFA`} /><Row k={t('kRev')} v={`${N(payments.filter((p) => p.status === 'ok').length * 2500)} FCFA`} /></Card>
+      <div className="grid grid-cols-2 gap-3">
+        <button onClick={() => go('a_pay')} className="rounded-xl border border-line bg-white p-4 text-left"><Banknote className="text-baobab" size={22} /><p className="mt-2 text-3xl font-extrabold tabular-nums">{pendingPayments}</p><p className="mt-0.5 text-xs font-semibold text-slate2">Paiements à vérifier</p></button>
+        <button onClick={() => go('a_map')} className="rounded-xl border border-line bg-white p-4 text-left"><Store className="text-baobab" size={22} /><p className="mt-2 text-3xl font-extrabold tabular-nums">{activeRelays}/{relays.length}</p><p className="mt-0.5 text-xs font-semibold text-slate2">Points relais actifs / connus</p></button>
       </div>
+      <Card className="space-y-2"><h2 className="font-extrabold">Données disponibles</h2><p className="text-sm text-slate2">{N(payments.length)} paiements récupérés depuis le backend.</p><p className="text-sm text-slate2">Le backend ne fournit pas encore d’indicateurs d’activité, de justificatifs ou de versements.</p></Card>
     </Wrap></Screen>
   );
 }

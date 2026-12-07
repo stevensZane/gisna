@@ -12,7 +12,7 @@ export function AdminOptions() {
     <Screen title="Options">
       <section className="space-y-2.5">
         <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-slate2">Compte administrateur</h2>
-        <Card className="py-3"><p className="font-semibold">{displayName}</p><p className="text-xs text-slate2 mt-1">Compte de démonstration sur cet appareil</p></Card>
+        <Card className="py-3"><p className="font-semibold">{displayName}</p><p className="text-xs text-slate2 mt-1">Session administrateur GISNA</p></Card>
       </section>
       <section className="space-y-2.5">
         <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-slate2">Préférences</h2>

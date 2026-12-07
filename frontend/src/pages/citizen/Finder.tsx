@@ -1,126 +1,99 @@
-import { useEffect, useRef, useState } from 'react';
-import { Banknote, Camera, Check, CreditCard, EyeOff, Gift, MapPin, ShieldCheck, Store, UserRound } from 'lucide-react';
-import { cx } from '@/lib/format';
+import { useEffect, useState } from 'react';
+import { Banknote, Gift, MapPin, PackageCheck, Store } from 'lucide-react';
 import { useA, useVk } from '@/context/AppContext';
-import { Btn, Card, Chip, Choice, Row } from '@/components/ui/kit';
+import { apiGet, apiPost } from '@/lib/api';
+import { Btn, Card, Choice, Label } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 import { RelayMap } from '@/components/map/RelayMap';
 
-export function Cni({ blur, doc }: { blur: boolean; doc: string }) {
-  const b = blur ? 'blur-[6px] select-none' : '';
-  return (
-    <div className="rounded-xl bg-white p-3 text-ink shadow-lg">
-      <div className="flex justify-between text-[9px] font-extrabold tracking-wider text-baobab"><span>RÉPUBLIQUE DU SÉNÉGAL</span><span>{doc === 'pass' ? 'PASSEPORT' : 'CNI'}</span></div>
-      <div className="flex gap-3 mt-2.5">
-        <div className={cx('h-[88px] w-[70px] shrink-0 rounded-md bg-slate-300 grid place-items-end justify-center overflow-hidden transition', b)}><UserRound size={62} className="text-slate-500 translate-y-2" /></div>
-        <div className="flex-1 min-w-0 text-[11px] leading-tight space-y-1.5">
-          <div><span className="text-slate2">Prénom</span><div className="font-extrabold text-sm">Fatou</div></div>
-          <div><span className="text-slate2">Nom</span><div className="font-extrabold text-sm">SARR</div></div>
-          <div className={cx('transition', b)}><span className="text-slate2">NIN </span><b>1 756 1995 04321</b></div>
-          <div className={cx('transition truncate', b)}><span className="text-slate2">Adresse </span><b>Rue LD 12, Liberté 6</b></div>
-        </div>
-      </div>
-    </div>
-  );
-}
+type CatalogItem = { id: string; code?: string; label_fr?: string; name?: string; level?: string };
+type DepositResponse = { deposit_code: string; status: string; reward_choice: string };
 
 export function Finder() {
-  const { t, go, setDeposit, relays, deposit } = useA();
-  const [step, setStep] = useState(1);
-  const [doc, setDoc] = useState('cni');
-  const [ph, setPh] = useState('idle');
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-  const photoInput = useRef<HTMLInputElement>(null);
-  const [relay, setRelay] = useState(0);
-  const [reward, setReward] = useState<string | null>(null);
-  const availableRelays = relays.filter((item) => item.st === 'ok');
-  const [code] = useState(() => String(1000 + Math.floor(Math.random() * 9000)));
+  const { go, relays, setDeposit, deposit } = useA();
+  const [documents, setDocuments] = useState<CatalogItem[]>([]);
+  const [zones, setZones] = useState<CatalogItem[]>([]);
+  const [relayId, setRelayId] = useState('');
+  const [documentId, setDocumentId] = useState('');
+  const [zoneId, setZoneId] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [ninLast4, setNinLast4] = useState('');
+  const [reward, setReward] = useState<'prime' | 'don'>('prime');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const activeRelays = relays.filter((relay) => relay.st === 'ok' && relay.id);
+  const selectedRelay = activeRelays.find((relay) => relay.id === relayId);
+  const selectedIndex = Math.max(0, activeRelays.findIndex((relay) => relay.id === relayId));
+
   useEffect(() => {
-    if (!photoUrl) return;
-    return () => URL.revokeObjectURL(photoUrl);
-  }, [photoUrl]);
-  useVk('finder' + step);
-  useEffect(() => { if (ph !== 'scan') return; const i = setTimeout(() => setPh('done'), 1900); return () => clearTimeout(i); }, [ph]);
-  const confirm = () => {
-    const selectedRelay = availableRelays[relay];
-    if (!selectedRelay || !reward) return;
-    setDeposit({ relay: selectedRelay.name, reward, code, doc, status: 'pending' });
-    setStep(3);
+    let active = true;
+    Promise.all([
+      apiGet<CatalogItem[]>('/api/relays/catalog/document-types'),
+      apiGet<CatalogItem[]>('/api/relays/catalog/zones'),
+    ]).then(([documentItems, zoneItems]) => {
+      if (!active) return;
+      setDocuments(documentItems);
+      setDocumentId(documentItems[0]?.id ?? '');
+      setZones(zoneItems);
+      setZoneId(zoneItems.find((zone) => zone.level === 'quartier')?.id ?? zoneItems[0]?.id ?? '');
+    }).catch((loadError: Error) => { if (active) setError(loadError.message); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => { if (!relayId && activeRelays[0]?.id) setRelayId(activeRelays[0].id); }, [activeRelays, relayId]);
+  useVk('finder');
+
+  const submit = async () => {
+    if (!selectedRelay || !documentId || !firstName.trim() || !lastName.trim() || !birthDate || ninLast4.length !== 4) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await apiPost<DepositResponse>('/api/deposits', {
+        relay_id: selectedRelay.id,
+        document_type_id: documentId,
+        zone_found_id: zoneId || null,
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        birth_date: birthDate,
+        nin_last4: ninLast4,
+        attributes: {},
+        reward_choice: reward,
+      });
+      setDeposit({
+        relay: selectedRelay.name,
+        reward: result.reward_choice,
+        code: result.deposit_code,
+        doc: documents.find((item) => item.id === documentId)?.code ?? '',
+        status: 'pending',
+      });
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : 'Le dépôt n’a pas pu être enregistré.');
+    } finally {
+      setBusy(false);
+    }
   };
-  const corners = ['top-3 left-3 border-t-4 border-l-4 rounded-tl-xl', 'top-3 right-3 border-t-4 border-r-4 rounded-tr-xl', 'bottom-3 left-3 border-b-4 border-l-4 rounded-bl-xl', 'bottom-3 right-3 border-b-4 border-r-4 rounded-br-xl'];
 
-  if (step === 3) return (
-    <Screen title={null} footer={<Btn v="gold" onClick={() => go('home')}>{t('finish')}</Btn>}>
-      <div className="text-center pt-6 space-y-3">
-        <div className="mx-auto h-20 w-20 rounded-full bg-baobab text-white grid place-items-center"><ShieldCheck size={42} /></div>
-        <h1 className="text-2xl font-extrabold">{t('f3')}</h1>
-      </div>
-      <Card className="text-center py-6 border-2 border-teranga">
-        <p className="text-sm font-bold text-slate2">{t('depCode')}</p>
-        <p className="text-[42px] leading-none font-semibold tracking-[0.16em] mt-2 tabular-nums pl-[0.16em]">{code}</p>
-        <p className="text-sm text-slate2 mt-4 px-2">{t('depHow', availableRelays[relay]?.name || '')}</p>
-      </Card>
-      <Card className="py-1.5">
-        <Row k={t('relayL')} v={availableRelays[relay]?.name || '—'} /><Row k={t('docL')} v={doc === 'pass' ? t('pass') : t('cni')} />
-        <Row k={t('rewL')} v={reward === 'prime' ? '1 000 FCFA' : '+100 Points Teranga'} />
-      </Card>
-    </Screen>
-  );
-
-  if (step === 1 && deposit && (deposit.status === 'pending' || deposit.status === 'secured')) return (
-    <Screen title={t('fTitle')} footer={<Btn onClick={() => go('pieces')}>{t('piecesT')}</Btn>}>
-      <Card className="space-y-2 text-center py-8">
-        <h2 className="font-extrabold">{deposit.status === 'pending' ? 'Un dépôt est déjà en attente au Point Relais.' : 'Une pièce est déjà sécurisée au Point Relais.'}</h2>
-        <p className="text-sm text-slate2">Code {deposit.code} · {deposit.relay}. Termine ce suivi avant de créer un autre dépôt dans cette démonstration.</p>
-      </Card>
+  if (deposit && (deposit.status === 'pending' || deposit.status === 'secured')) return (
+    <Screen title="Dépôt enregistré" footer={<Btn onClick={() => go('pieces')}>Voir le suivi</Btn>}>
+      <Card className="space-y-3 text-center"><PackageCheck size={38} className="mx-auto text-baobab" /><h1 className="text-xl font-extrabold">Code de dépôt</h1><p className="text-3xl font-black tracking-[0.16em]">{deposit.code}</p><p className="text-sm text-slate2">Présentez ce code et la pièce au responsable de {deposit.relay}. Le dépôt reste en attente jusqu’à sa prise en charge.</p></Card>
     </Screen>
   );
 
   return (
-    <Screen title={step === 1 ? t('f1') : t('f2')} step={step} onBack={() => (step === 1 ? go('home') : setStep(1))}
-      footer={step === 1 ? (
-        ph === 'idle' ? <><input ref={photoInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; setPhotoUrl(URL.createObjectURL(file)); setPh('scan'); }} /><Btn v="gold" icon={Camera} onClick={() => photoInput.current?.click()}>{t('shoot')}</Btn></>
-          : ph === 'scan' ? <Btn v="gold" loading>{t('scanning')}</Btn>
-            : <div className="flex gap-3"><Btn v="outline" className="flex-1" onClick={() => { setPh('idle'); setPhotoUrl(null); }}>{t('retake')}</Btn><Btn v="gold" className="flex-[1.4]" onClick={() => setStep(2)}>{t('next')}</Btn></div>
-      ) : <Btn v="gold" disabled={reward === null || !availableRelays[relay]} onClick={confirm}>{t('next')}</Btn>}>
-      {step === 1 ? (
-        <>
-          <div>
-            <label htmlFor="finder-document-type" className="block text-sm font-bold mb-1.5">Type de pièce</label>
-            <select id="finder-document-type" className="fld" value={doc} onChange={(event) => setDoc(event.target.value)}>
-              <option value="cni">Carte Nationale d'Identité (CNI)</option>
-              <option value="pass">Passeport</option>
-            </select>
-          </div>
-          <div className="relative h-60 rounded-3xl bg-ink overflow-hidden grid place-items-center">
-            {ph === 'idle' ? <div className="text-center text-white/80 px-10"><CreditCard size={32} strokeWidth={1.7} className="mx-auto mb-3" /><p className="text-sm">{t('frameHint')}</p></div>
-              : photoUrl ? <img src={photoUrl} alt="Image de test" className={cx('absolute inset-0 h-full w-full object-contain bg-slate-900', ph === 'done' && 'blur-[6px]')} />
-                : <div className="w-[88%]"><Cni blur={ph === 'done'} doc={doc} /></div>}
-            {corners.map((c) => <i key={c} className={cx('absolute h-9 w-9 border-teranga', c)} />)}
-            {ph === 'scan' && <i className="absolute left-4 right-4 h-0.5 bg-teranga shadow-scan animate-scan" />}
-          </div>
-          {ph === 'done' ? (
-            <Card className="space-y-3 animate-fade">
-              <p className="font-extrabold flex items-center gap-2 text-baobab"><EyeOff size={20} />{t('blurDone')}</p>
-              <div className="flex flex-wrap gap-2">{['zFace', 'zNin', 'zAddr'].map((k) => <Chip key={k}><Check size={14} className="mr-1" />{t(k)}</Chip>)}</div>
-              <p className="text-sm text-slate2">{t('readable')}</p>
-            </Card>
-          ) : <p className="text-sm text-slate2 px-1">{t('f1s')}</p>}
-        </>
-      ) : (
-        <>
-          <p className="text-slate2 text-sm">{t('f2s')}</p>
-          {availableRelays.length ? <>
-            <RelayMap list={availableRelays} sel={Math.min(relay, availableRelays.length - 1)} onSel={setRelay} route />
-            <div className="grid grid-cols-1 gap-2">{availableRelays.map((r, i) => <Choice compact key={r.name} on={relay === i} onClick={() => setRelay(i)} icon={Store} title={r.name} sub={<span className="inline-flex items-center gap-1"><MapPin size={13} />{r.dist ? `à ${r.dist}` : r.addr}</span>} />)}</div>
-          </> : <Card className="text-sm text-slate2">Aucun Point Relais actif n’est disponible actuellement.</Card>}
-          <h2 className="font-extrabold pt-1">{t('rewT')}</h2>
-          <div className="space-y-2">
-            <Choice on={reward === 'prime'} onClick={() => setReward('prime')} icon={Banknote} title={t('rewA')} sub={t('rewAs')} />
-            <Choice on={reward === 'points'} onClick={() => setReward('points')} icon={Gift} title={t('rewB')} sub={t('rewBs')} />
-          </div>
-        </>
-      )}
+    <Screen title="Déclarer une pièce trouvée" onBack={() => go('home')} footer={<Btn icon={PackageCheck} loading={busy} disabled={!selectedRelay || !documentId || !firstName.trim() || !lastName.trim() || !birthDate || ninLast4.length !== 4} onClick={() => void submit()}>Enregistrer le dépôt</Btn>}>
+      <p className="text-sm text-slate2">Les informations servent à sécuriser la recherche du propriétaire. Ne transmettez que les quatre derniers chiffres du NIN.</p>
+      <div><Label htmlFor="found-first">Prénom indiqué sur la pièce</Label><input id="found-first" className="fld" autoComplete="off" value={firstName} onChange={(event) => setFirstName(event.target.value)} /></div>
+      <div><Label htmlFor="found-last">Nom indiqué sur la pièce</Label><input id="found-last" className="fld" autoComplete="off" value={lastName} onChange={(event) => setLastName(event.target.value)} /></div>
+      <div className="grid grid-cols-2 gap-3"><div><Label htmlFor="found-birth">Date de naissance</Label><input id="found-birth" type="date" className="fld" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} /></div><div><Label htmlFor="found-nin">4 derniers chiffres du NIN</Label><input id="found-nin" className="fld" inputMode="numeric" maxLength={4} value={ninLast4} onChange={(event) => setNinLast4(event.target.value.replace(/\D/g, '').slice(0, 4))} /></div></div>
+      <div><Label htmlFor="found-document">Type de pièce</Label><select id="found-document" className="fld" value={documentId} onChange={(event) => setDocumentId(event.target.value)}><option value="">Sélectionner</option>{documents.map((item) => <option key={item.id} value={item.id}>{item.label_fr}</option>)}</select></div>
+      <div><Label htmlFor="found-zone">Zone de découverte</Label><select id="found-zone" className="fld" value={zoneId} onChange={(event) => setZoneId(event.target.value)}><option value="">Sélectionner</option>{zones.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.level})</option>)}</select></div>
+      <h2 className="font-extrabold">Point Relais actif</h2>
+      {activeRelays.length ? <><RelayMap list={activeRelays} sel={selectedIndex} onSel={(index) => setRelayId(activeRelays[index]?.id ?? '')} /><div className="grid gap-2">{activeRelays.map((relay) => <Choice key={relay.id} on={relay.id === relayId} onClick={() => setRelayId(relay.id ?? '')} icon={Store} title={relay.name} sub={<span className="inline-flex items-center gap-1"><MapPin size={13} />{relay.addr}</span>} />)}</div></> : <Card className="text-sm text-slate2">Aucun Point Relais actif n’est retourné par le serveur.</Card>}
+      <h2 className="font-extrabold">Choix de gratification</h2>
+      <Choice on={reward === 'prime'} onClick={() => setReward('prime')} icon={Banknote} title="Prime" sub="Selon les règles de rémunération GISNA" />
+      <Choice on={reward === 'don'} onClick={() => setReward('don')} icon={Gift} title="Don citoyen" sub="La part du trouveur est convertie en points selon les règles GISNA" />
+      {error && <p role="alert" className="text-sm font-semibold text-coral">{error}</p>}
     </Screen>
   );
 }

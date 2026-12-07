@@ -4,10 +4,13 @@ import unicodedata
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from jose import jwt
 from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.config import settings
+from app.core.security import ALGORITHM, decode_access_token
 from app.models.enums import ClaimStatus, FoundReportStatus, SearchResultType
 from app.models.models import (
     Claim,
@@ -20,6 +23,7 @@ from app.models.models import (
 from app.schemas.claims import (
     ClaimCreateIn,
     ClaimOut,
+    ClaimPassOut,
     LostSearchIn,
     LostSearchOut,
     MatchedDocumentSummary,
@@ -308,3 +312,51 @@ def verify_nin_last4(
         status_code=status.HTTP_400_BAD_REQUEST,
         detail=f"4 derniers chiffres incorrects ({remaining} tentative(s) restante(s))",
     )
+
+
+@router.get("/{claim_id}/pass", response_model=ClaimPassOut)
+def get_claim_pass(
+    claim_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ClaimPassOut:
+    claim = db.scalar(
+        select(Claim).where(
+            Claim.id == claim_id,
+            Claim.claimant_id == current_user.id,
+        )
+    )
+    if claim is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reclamation introuvable")
+    if claim.status != ClaimStatus.PASS_EMIS.value or claim.pass_expires_at is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Le Pass n'est pas disponible")
+    if claim.pass_expires_at <= _utc_now():
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail="Le Pass a expire")
+    report = db.scalar(select(FoundReport).where(FoundReport.id == claim.found_report_id))
+    if report is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Piece associee introuvable")
+
+    pass_code = jwt.encode(
+        {"sub": str(claim.id), "typ": "claim_pass", "exp": claim.pass_expires_at},
+        settings.SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
+    return ClaimPassOut(
+        claim_id=claim.id,
+        relay_id=report.relay_id,
+        pass_code=pass_code,
+        pass_expires_at=claim.pass_expires_at,
+    )
+
+
+@router.get("/mine", response_model=list[ClaimOut])
+def list_my_claims(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[ClaimOut]:
+    claims = db.scalars(
+        select(Claim)
+        .where(Claim.claimant_id == current_user.id)
+        .order_by(Claim.created_at.desc())
+    ).all()
+    return [ClaimOut.model_validate(claim) for claim in claims]

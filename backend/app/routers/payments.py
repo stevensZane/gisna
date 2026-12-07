@@ -49,6 +49,28 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+@router.get("/mine", response_model=list[PaymentOut])
+def list_my_payments(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[PaymentOut]:
+    payments = db.scalars(
+        select(Payment)
+        .where(Payment.payer_id == current_user.id)
+        .order_by(Payment.submitted_at.desc())
+    ).all()
+    return [PaymentOut.model_validate(payment) for payment in payments]
+
+
+@router.get("", response_model=list[PaymentOut])
+def list_payments_for_review(
+    _: User = Depends(require_roles(RoleCode.ADMIN_FINANCE.value, RoleCode.ADMIN_SUPPORT.value)),
+    db: Session = Depends(get_db),
+) -> list[PaymentOut]:
+    payments = db.scalars(select(Payment).order_by(Payment.submitted_at.desc())).all()
+    return [PaymentOut.model_validate(payment) for payment in payments]
+
+
 def _get_or_create_ledger_account(
     db: Session,
     owner_type: LedgerOwnerType,

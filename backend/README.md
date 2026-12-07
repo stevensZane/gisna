@@ -50,7 +50,6 @@ backend/
 - Python 3.10+
 - Docker et Docker Compose
 - Git
-- Node
 
 ### 1. Cloner le projet
 
@@ -85,6 +84,8 @@ PASS_VALIDITY_DAYS=7
 
 Ne jamais ajouter le fichier `.env` au dépôt Git.
 
+En mode `ENV=dev`, la route OTP renvoie `dev_code` dans sa réponse pour les tests locaux. Aucun SMS ou message WhatsApp n'est envoyé sans fournisseur configuré; ne pas exposer cette configuration en production.
+
 ### 3. Démarrer les services Docker
 
 ```bash
@@ -112,8 +113,11 @@ CREATE EXTENSION IF NOT EXISTS unaccent;
 Créer et activer un environnement virtuel :
 
 ```bash
-python -m venv venv
-source venv/bin/activate
+python -m venv .venv
+# PowerShell
+.\.venv\Scripts\Activate.ps1
+# macOS / Linux
+source .venv/bin/activate
 ```
 
 Installer les dépendances :
@@ -146,7 +150,7 @@ Le script initialise notamment :
 ### 8. Lancer le serveur
 
 ```bash
-uvicorn app.main:app --reload
+uvicorn main:app --reload
 ```
 
 ## Documentation de l'API
@@ -155,7 +159,7 @@ Une fois le serveur démarré, les interfaces suivantes sont disponibles :
 
 | Ressource | URL |
 |---|---|
-| API | http://localhost:8000 |
+| Vérification API | http://localhost:8000/api |
 | Swagger UI | http://localhost:8000/docs |
 | Documentation frontend | http://localhost:8000/documentation |
 

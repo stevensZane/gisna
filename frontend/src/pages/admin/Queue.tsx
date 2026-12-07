@@ -1,42 +1,39 @@
-import type { Payment, Proof } from '@/types';
 import { useState } from 'react';
-import { AlertTriangle, Check, CheckCircle2, UserRound, X, XCircle } from 'lucide-react';
+import { AlertTriangle, Check, XCircle } from 'lucide-react';
 import { N, cx } from '@/lib/format';
 import { useA, useVk } from '@/context/AppContext';
 import { Btn, Card, Chip, Wrap } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 
 export function Queue({ kind }: { kind: 'pay' | 'proof' }) {
-  const { t, payments, proofs, decide } = useA(); useVk(kind === 'pay' ? 'a_pay' : 'a_proofs');
-  const [f, setF] = useState('pending'); const [view, setView] = useState<Payment | null>(null);
-  const list = ((kind === 'pay' ? payments : proofs) as (Payment & Proof)[]).filter((i) => (f === 'pending' ? i.status === 'pending' : i.status !== 'pending'));
+  const { t, payments, decide, roleCodes } = useA();
+  useVk(kind === 'pay' ? 'a_pay' : 'a_proofs');
+  const [filter, setFilter] = useState<'pending' | 'done'>('pending');
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  if (kind === 'proof') return <Screen title={t('aProofs')}><Wrap><Card className="space-y-2"><AlertTriangle className="text-teranga" /><h2 className="font-extrabold">Validation non disponible</h2><p className="text-sm text-slate2">Le backend ne fournit pas encore d’API d’envoi, de consultation ou de validation des justificatifs. Aucune donnée fictive n’est affichée.</p></Card></Wrap></Screen>;
+
+  const list = payments.filter((payment) => filter === 'pending' ? payment.status === 'pending' : payment.status !== 'pending');
+  const review = async (id: string, approved: boolean) => {
+    setBusyId(id);
+    setError('');
+    await decide('pay', id, approved);
+    setBusyId('');
+    setFilter('done');
+  };
+
   return (
-    <div className="flex-1 flex flex-col min-h-0 relative">
-      <Screen title={t(kind === 'pay' ? 'aPay' : 'aProofs')}><Wrap>
-        <div className="flex rounded-xl bg-white border border-line p-1 gap-1 max-w-sm">{[['pending', 'toCheck'], ['done', 'done']].map(([k, l]) => <button key={k} onClick={() => setF(k)} aria-pressed={f === k} className={cx('flex-1 h-11 rounded-lg text-sm font-bold', f === k ? 'bg-baobab text-white' : 'text-slate2')}>{t(l)}</button>)}</div>
-        {kind === 'pay' && <p className="text-sm text-slate2 flex items-start gap-2"><AlertTriangle size={18} className="shrink-0 mt-0.5" />{t('payNote')}</p>}
-        {!list.length && <Card className="text-center py-10 text-slate2 font-semibold">{t('nothing')}</Card>}
-        <div className="grid md:grid-cols-2 gap-3">{list.map((i) => (
-          <Card key={i.id} className="space-y-3">
-            <div className="flex items-start justify-between gap-2"><div><p className="font-extrabold leading-tight">{i.name}</p>
-              <p className="text-sm text-slate2 mt-1">{kind === 'pay' ? `${N(i.amount)} FCFA, ${i.method}` : i.type}</p>
-              <p className="text-sm text-slate2">{kind === 'pay' ? `${t('refShort')} ${i.ref}, ${i.when}` : `${t('ninIn')} ${i.nin}`}</p></div>
-              {i.status !== 'pending' && <Chip tone={i.status === 'ok' ? 'green' : 'red'}>{t(i.status === 'ok' ? 'approved' : 'rejected')}</Chip>}</div>
-            <button onClick={() => setView(i)} className="text-sm font-bold text-baobab underline h-9">{t(kind === 'pay' ? 'viewShot' : 'viewProof')}</button>
-            {i.status === 'pending' && <div className="grid grid-cols-2 gap-2.5"><Btn v="outline" className="h-12" icon={XCircle} onClick={() => { decide(kind, i.id, false); setF('done'); }}>{t('reject')}</Btn><Btn className="h-12" icon={Check} onClick={() => { decide(kind, i.id, true); setF('done'); }}>{t('approve')}</Btn></div>}
-          </Card>))}</div>
-      </Wrap></Screen>
-      {view && (
-        <div className="absolute inset-0 z-20 bg-ink/50 grid place-items-center p-5" onClick={() => setView(null)}>
-          <div className="w-full max-w-sm rounded-3xl bg-white p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between"><h2 className="font-extrabold">{t(kind === 'pay' ? 'viewShot' : 'viewProof')}</h2><button aria-label="Fermer" onClick={() => setView(null)} className="h-11 w-11 grid place-items-center rounded-full bg-sable border border-line"><X size={20} /></button></div>
-            {kind === 'pay'
-              ? <><p className="text-xs leading-relaxed text-slate2">Aucune capture réelle n’a été téléversée. Ces informations sont fictives et ne prouvent aucun transfert.</p><div className="rounded-2xl border border-line bg-sable p-4 text-center space-y-1"><CheckCircle2 className="mx-auto text-baobab" size={34} /><p className="text-2xl font-extrabold">{N(view.amount)} FCFA</p><p className="text-sm font-bold">{view.ref}</p><p className="text-xs text-slate2">{view.method}, {view.when}</p></div></>
-              : <><p className="text-xs leading-relaxed text-slate2">Aucun fichier réel n’a été téléversé. Les informations du justificatif sont des données de démonstration.</p><div className="rounded-2xl border border-line bg-sable h-48 grid place-items-center text-slate2"><UserRound size={72} /></div></>}
-          </div>
-        </div>
-      )}
-    </div>
+    <Screen title={t('aPay')}><Wrap>
+      <p className="flex items-start gap-2 text-sm text-slate2"><AlertTriangle size={18} className="mt-0.5 shrink-0" />Vérifiez la transaction auprès de l’opérateur avant toute décision. La validation backend ne contacte pas automatiquement Wave ou Orange Money.</p>
+      <div className="flex max-w-sm gap-1 rounded-xl border border-line bg-white p-1">{(['pending', 'done'] as const).map((value) => <button key={value} onClick={() => setFilter(value)} aria-pressed={filter === value} className={cx('h-11 flex-1 rounded-lg text-sm font-bold', filter === value ? 'bg-baobab text-white' : 'text-slate2')}>{value === 'pending' ? t('toCheck') : t('done')}</button>)}</div>
+      {error && <p role="alert" className="text-sm text-coral">{error}</p>}
+      {!list.length && <Card className="py-10 text-center font-semibold text-slate2">{t('nothing')}</Card>}
+      <div className="grid gap-3 md:grid-cols-2">{list.map((payment) => <Card key={payment.id} className="space-y-3">
+        <div className="flex items-start justify-between gap-2"><div><p className="break-all font-extrabold">Paiement {payment.id.slice(0, 8)}</p><p className="mt-1 text-sm text-slate2">{N(payment.amount)} FCFA · {payment.method}</p><p className="break-all text-sm text-slate2">Réf. {payment.ref}</p><p className="text-xs text-slate2">{payment.when}</p></div>{payment.status !== 'pending' && <Chip tone={payment.status === 'ok' ? 'green' : 'red'}>{payment.status === 'ok' ? t('approved') : t('rejected')}</Chip>}</div>
+        {payment.status === 'pending' && roleCodes.includes('admin_finance') && <div className="grid grid-cols-2 gap-2"><Btn v="outline" loading={busyId === payment.id} icon={XCircle} onClick={() => void review(payment.id, false)}>{t('reject')}</Btn><Btn loading={busyId === payment.id} icon={Check} onClick={() => void review(payment.id, true)}>{t('approve')}</Btn></div>}
+        {payment.status === 'pending' && !roleCodes.includes('admin_finance') && <p className="text-xs text-slate2">Seul le rôle Finance peut décider de ce paiement.</p>}
+      </Card>)}</div>
+    </Wrap></Screen>
   );
 }
 export const APay = () => <Queue kind="pay" />;

@@ -166,7 +166,8 @@ def request_otp(
         phone_e164=challenge.phone_e164,
         channel=OtpChannel(challenge.channel),
         expires_at=challenge.expires_at,
-        message="Code OTP genere",
+        message="Code OTP genere; aucun fournisseur SMS/WhatsApp n'est configure.",
+        dev_code=otp_code if settings.ENV == "dev" else None,
     )
 
 

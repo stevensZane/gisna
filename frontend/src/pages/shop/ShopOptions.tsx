@@ -1,4 +1,4 @@
-import { LogOut, MapPin, Pencil, UserRound } from 'lucide-react';
+import { LogOut, MapPin, UserRound } from 'lucide-react';
 import { useA, useVk } from '@/context/AppContext';
 import { findShopRelay } from '@/lib/relay';
 import { Card, Chip } from '@/components/ui/kit';
@@ -6,9 +6,9 @@ import { Preferences } from '@/components/layout/Preferences';
 import { Screen } from '@/components/ui/Screen';
 
 export function ShopOptions() {
-  const { logout, displayName, phone, relays, go } = useA();
+  const { logout, displayName, phone, relays, userId } = useA();
   useVk('shopOptions');
-  const relay = findShopRelay(relays, phone);
+  const relay = findShopRelay(relays, userId);
 
   return (
     <Screen title="Paramètres">
@@ -28,7 +28,6 @@ export function ShopOptions() {
               {relay.hours && <p className="text-sm text-slate2 mt-1">{relay.hours}</p>}
             </div>
           </div>
-          <button onClick={() => go('shopApply')} className="w-full h-10 border-t border-line pt-2 flex items-center gap-2 text-sm font-semibold text-baobab"><Pencil size={16} />Modifier la demande</button>
         </Card> : <Card className="text-sm text-slate2">Aucune demande de Point Relais n’est associée à ce numéro.</Card>}
       </section>
 

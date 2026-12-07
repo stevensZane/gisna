@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { RELAYS } from '@/data/relays';
 import { D, V } from '@/i18n/dict';
 import { HOME_OF, ROUTES, screenFromPath } from '@/app/routes';
 import { findShopRelay } from '@/lib/relay';
+import { apiGet, apiPatch, apiPost, clearAccessToken, getAccessToken, setAccessToken } from '@/lib/api';
 import type {
-  AppCtx, Deposit, Lang, Mode, Payment, Payout, Proof, Recovery, Relay, ScreenKey, Theme, Tx,
+  AppCtx, Deposit, Lang, Mode, Payment, Recovery, Relay, ScreenKey, Theme,
 } from '@/types';
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -22,49 +22,12 @@ export const useVk = (k: string) => {
   useEffect(() => { setVk(k); }, [k, setVk]);
 };
 
-/** Données de démonstration. À remplacer par des appels API (voir src/lib/api.ts). */
-const PAYMENTS: Payment[] = [
-  { id: 'p1', name: 'Awa Ndiaye', amount: 2500, method: 'Wave', ref: 'W20887412', when: 'Hier, 18:42', status: 'pending' },
-  { id: 'p2', name: 'Cheikh Ba', amount: 2500, method: 'Orange Money', ref: 'OM5521908', when: 'Hier, 09:15', status: 'pending' },
-  { id: 'p3', name: 'Mame Diarra', amount: 2500, method: 'Wave', ref: 'W20871120', when: 'Lun, 14:03', status: 'ok' },
-];
-const PROOFS: Proof[] = [
-  { id: 'j1', name: 'Awa Ndiaye', type: 'Ancienne photo de la pièce', nin: '8841', status: 'pending' },
-  { id: 'j2', name: 'Cheikh Ba', type: 'Selfie de vérification', nin: '0276', status: 'pending' },
-];
-const PAYOUTS: Payout[] = [
-  { id: 'o1', who: 'Multiservice Liberté 6', role: 'Responsable de Point Relais', via: 'Wave', amount: 1000, paid: false },
-  { id: 'o2', who: 'Boutique Teranga Multiservices', role: 'Responsable de Point Relais', via: 'Orange Money', amount: 500, paid: false },
-  { id: 'o3', who: 'Aminata Diop', role: 'Trouveur', via: 'Wave', amount: 1000, paid: false },
-];
-
-const loadLocal = <T,>(key: string, fallback: T): T => {
-  try {
-    const saved = localStorage.getItem(key);
-    return saved ? JSON.parse(saved) as T : fallback;
-  } catch {
-    return fallback;
-  }
-};
-
-const loadLocalArray = <T,>(key: string, fallback: T[]): T[] => {
-  const value = loadLocal<unknown>(key, fallback);
-  return Array.isArray(value) ? value as T[] : fallback;
-};
-
-const saveLocal = (key: string, value: unknown) => {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Local demo storage is best effort. */ }
-};
 const loadString = (key: string, fallback: string) => {
   try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
 };
 const saveString = (key: string, value: string) => {
-  try { localStorage.setItem(key, value); } catch { /* Keep the in-memory demo usable when storage is unavailable. */ }
+  try { localStorage.setItem(key, value); } catch { /* Preference persistence is best effort. */ }
 };
-const removeLocal = (key: string) => {
-  try { localStorage.removeItem(key); } catch { /* Keep the in-memory demo usable when storage is unavailable. */ }
-};
-
 export interface ShellState { mode: Mode; voice: string | null; toast: string | null; speak: () => void; clearVoice: () => void; setLang: (l: Lang) => void }
 const Shell = createContext<ShellState | null>(null);
 export const useShell = (): ShellState => {
@@ -81,34 +44,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [lang, setLang] = useState<Lang>(() => loadString('gisna-lang', 'fr') === 'wo' ? 'wo' : 'fr');
   const [theme, setThemeState] = useState<Theme>(() => loadString('gisna-theme', 'light') === 'dark' ? 'dark' : 'light');
-  const [authed, setAuthed] = useState(() => loadString('gisna-authed', 'false') === 'true');
-  const [role, setRole] = useState<Mode>(() => {
-    const saved = loadString('gisna-role', 'none');
-    return saved === 'cit' || saved === 'shop' || saved === 'admin' ? saved : 'none';
-  });
-  const [phone, setPhone] = useState(() => loadString('gisna-phone', '77 123 45 67'));
-  const [displayName, setDisplayNameState] = useState(() => loadString('gisna-name', 'Fatou Sarr'));
+  const [authed, setAuthed] = useState(() => Boolean(getAccessToken()));
+  const [role, setRole] = useState<Mode>('none');
+  const [roleCodes, setRoleCodes] = useState<string[]>([]);
+  const [phone, setPhone] = useState('');
+  const [userId, setUserId] = useState('');
+  const [displayName, setDisplayNameState] = useState('');
   const [next, setNext] = useState<ScreenKey>('home');
-  const [wallet, setWallet] = useState(() => loadLocal('gisna-wallet', 1000));
-  const [pts, setPts] = useState(() => loadLocal('gisna-points', 120));
-  const [txs, setTxs] = useState<Tx[]>(() => loadLocalArray('gisna-transactions', [{ k: 'prime', a: 1000 }]));
-  const [deposit, setDepositState] = useState<Deposit | null>(() => loadLocal<Deposit | null>('gisna-deposit', null));
-  const [recovery, setRecoveryState] = useState<Recovery | null>(() => loadLocal<Recovery | null>('gisna-recovery', null));
+  const [wallet, setWallet] = useState(0);
+  const [pts, setPts] = useState(0);
+  const [deposit, setDepositState] = useState<Deposit | null>(null);
+  const [recovery, setRecoveryState] = useState<Recovery | null>(null);
   const setDeposit = (value: Deposit | null | ((d: Deposit | null) => Deposit | null)) => setDepositState(value);
   const setRecovery = (value: Recovery | null | ((r: Recovery | null) => Recovery | null)) => setRecoveryState(value);
-  const [count, setCount] = useState(() => loadLocal('gisna-count', 4820));
   const [mapSel, setMapSel] = useState(1);
   const [mapRoute, setMapRoute] = useState(false);
-  const [relays, setRelays] = useState<Relay[]>(() => {
-    try {
-      return loadLocalArray('gisna-relays', RELAYS).map((relay) => !relay.ownerPhone && relay.st === 'pending' ? { ...relay, st: 'ok' } : relay);
-    } catch {
-      return RELAYS;
-    }
-  });
-  const [payments, setPayments] = useState(() => loadLocalArray('gisna-payments', PAYMENTS));
-  const [proofs, setProofs] = useState(() => loadLocalArray('gisna-proofs', PROOFS));
-  const [payouts, setPayouts] = useState(() => loadLocalArray('gisna-payouts', PAYOUTS));
+  const [relays, setRelays] = useState<Relay[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
   const [vk, setVk] = useState('roles');
   const [voice, setVoice] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -124,39 +76,116 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.documentElement.style.colorScheme = theme;
   }, [theme]);
   useEffect(() => {
-    saveString('gisna-authed', String(authed));
+    let active = true;
+    const relayPath = authed && role === 'admin' ? '/api/admin/relays' : authed && role === 'shop' ? '/api/relays/mine' : '/api/relays';
+    apiGet<Array<{ id: string; manager_user_id: string; name: string; address: string; landmark: string | null; status: string; longitude: number | null; latitude: number | null; hours: Record<string, string> | null }>>(relayPath)
+      .then((items) => {
+        if (!active) return;
+        setRelays(items.map((item) => ({
+          id: item.id,
+          managerUserId: item.manager_user_id,
+          name: item.name,
+          addr: item.address,
+          mark: item.landmark ?? undefined,
+          hours: item.hours ? Object.values(item.hours).join(', ') : undefined,
+          st: item.status === 'actif' ? 'ok' : item.status === 'en_validation' ? 'pending' : 'rejected',
+          longitude: item.longitude ?? undefined,
+          latitude: item.latitude ?? undefined,
+          x: item.longitude == null ? 180 : 40 + ((item.longitude + 18.5) / 3) * 280,
+          y: item.latitude == null ? 150 : 260 - ((item.latitude - 12) / 3) * 220,
+          stock: 0,
+          mgr: '',
+        })));
+      })
+      .catch((error: Error) => { if (active) flash(error.message); });
+    return () => { active = false; };
+  }, [authed, role]);
+
+  useEffect(() => {
+    if (!authed) return;
+    let active = true;
+    const isAdmin = role === 'admin';
+    apiGet<Array<{ id: string; claim_id: string | null; amount_xof: number; provider: string; reference: string; status: string; submitted_at: string }>>(isAdmin ? '/api/payments' : '/api/payments/mine')
+      .then((items) => {
+        if (!active) return;
+        setPayments(items.map((item) => ({
+          id: item.id,
+          claimId: item.claim_id ?? undefined,
+          name: 'Compte ' + item.id.slice(0, 8),
+          amount: item.amount_xof,
+          method: item.provider === 'orange_money' ? 'Orange Money' : 'Wave',
+          ref: item.reference,
+          when: new Date(item.submitted_at).toLocaleString('fr-FR'),
+          status: item.status === 'valide' ? 'ok' : item.status === 'rejete' || item.status === 'rembourse' ? 'ko' : 'pending',
+        })));
+      })
+      .catch((error: Error) => { if (active && isAdmin) flash(error.message); });
+    return () => { active = false; };
+  }, [authed, role]);
+
+  useEffect(() => {
+    if (!authed) return;
+    let active = true;
+    apiGet<{ balance_xof: number; points_balance: number }>('/api/payments/wallet')
+      .then((summary) => {
+        if (!active) return;
+        setWallet(summary.balance_xof);
+        setPts(summary.points_balance);
+      })
+      .catch((error: Error) => { if (active) flash(error.message); });
+    return () => { active = false; };
   }, [authed]);
+
   useEffect(() => {
-    saveString('gisna-role', role);
-  }, [role]);
+    if (!authed) return;
+    let active = true;
+    apiGet<Array<{ id: string; relay_id: string; document_type_id: string; deposit_code: string; reward_choice: string | null; status: string }>>('/api/deposits/mine')
+      .then((items) => {
+        if (!active) return;
+        const latest = items[0];
+        if (!latest) return setDepositState(null);
+        const relay = relays.find((item) => item.id === latest.relay_id);
+        setDepositState({
+          id: latest.id,
+          relayId: latest.relay_id,
+          relay: relay?.name ?? latest.relay_id,
+          reward: latest.reward_choice ?? '',
+          code: latest.deposit_code,
+          doc: latest.document_type_id,
+          status: latest.status === 'restitue' ? 'returned' : latest.status === 'securise' || latest.status === 'reserve' ? 'secured' : 'pending',
+        });
+      })
+      .catch((error: Error) => { if (active) flash(error.message); });
+    apiGet<Array<{ id: string; status: string; created_at: string }>>('/api/claims/mine')
+      .then((claims) => {
+        if (!active) return;
+        const latest = claims[0];
+        if (!latest) return setRecoveryState(null);
+        setRecoveryState({ code: latest.id, claimId: latest.id, env: '', status: latest.status === 'retiree' ? 'done' : 'awaiting' });
+        if (latest.status === 'pass_emis') {
+          apiGet<{ claim_id: string; relay_id: string; pass_code: string }>(`/api/claims/${latest.id}/pass`)
+            .then((pass) => {
+              if (active) setRecoveryState({ code: pass.pass_code, claimId: pass.claim_id, relayId: pass.relay_id, passCode: pass.pass_code, env: '', status: 'ready' });
+            })
+            .catch((error: Error) => { if (active) flash(error.message); });
+        }
+      })
+      .catch((error: Error) => { if (active) flash(error.message); });
+    return () => { active = false; };
+  }, [authed, relays]);
+
   useEffect(() => {
-    saveString('gisna-phone', phone);
-  }, [phone]);
-  useEffect(() => {
-    saveString('gisna-name', displayName);
-  }, [displayName]);
-  useEffect(() => {
-    if (deposit) saveLocal('gisna-deposit', deposit);
-    else removeLocal('gisna-deposit');
-  }, [deposit]);
-  useEffect(() => {
-    if (recovery) saveLocal('gisna-recovery', recovery);
-    else removeLocal('gisna-recovery');
-  }, [recovery]);
-  useEffect(() => { saveLocal('gisna-wallet', wallet); }, [wallet]);
-  useEffect(() => { saveLocal('gisna-points', pts); }, [pts]);
-  useEffect(() => { saveLocal('gisna-transactions', txs); }, [txs]);
-  useEffect(() => { saveLocal('gisna-count', count); }, [count]);
-  useEffect(() => { saveLocal('gisna-payments', payments); }, [payments]);
-  useEffect(() => { saveLocal('gisna-proofs', proofs); }, [proofs]);
-  useEffect(() => { saveLocal('gisna-payouts', payouts); }, [payouts]);
-  useEffect(() => {
-    try {
-      localStorage.setItem('gisna-relays', JSON.stringify(relays));
-    } catch {
-      flash('Le stockage local est plein. Libérez de l’espace avant de modifier les demandes de Point Relais.');
-    }
-  }, [relays]);
+    const token = getAccessToken();
+    if (!token) return;
+    let active = true;
+    apiGet<{ id: string; phone_e164: string; first_name: string; last_name: string; roles: string[] }>('/api/auth/me')
+      .then((user) => {
+        if (!active) return;
+        onAuth(token, user);
+      })
+      .catch(() => { if (active) logout(); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (authed) {
@@ -164,18 +193,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const targetMode = ROUTES[scr].mode;
       if (targetMode !== 'none' && targetMode !== role) go(HOME_OF[role === 'none' ? 'cit' : role]);
       if (role === 'shop' && targetMode === 'shop') {
-        const applicant = findShopRelay(relays, phone);
-        if (scr !== 'shopPending' && scr !== 'shopApply' && scr !== 'shopOptions' && applicant?.st !== 'ok') go('shopPending');
+        const applicant = findShopRelay(relays, userId);
+        if (scr !== 'shopPending' && scr !== 'shopOptions' && applicant?.st !== 'ok') go('shopPending');
         else if (scr === 'shopPending' && applicant?.st === 'ok') go('shopHome');
       }
     } else if (pathname === '/' && role !== 'none') {
       go('otp');
     } else if (ROUTES[scr].mode === 'admin') {
       go('adminLogin');
-    } else if (pathname !== '/' && ROUTES[scr].mode !== 'none' && !(scr === 'shopApply' && role === 'shop')) {
-      go(role === 'none' ? 'roles' : 'otp');
+    } else if (pathname !== '/' && scr !== 'otp' && ROUTES[scr].mode !== 'none') {
+      go('otp');
     }
-  }, [authed, pathname, role, scr, relays, phone, displayName]);
+  }, [authed, pathname, role, scr, relays, userId]);
 
   const t = (k: string, ...a: any[]): any => {
     const v = D[k];
@@ -186,71 +215,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const go = (s: ScreenKey) => nav(ROUTES[s].path);
   const flash = (m: string) => { setToast(m); clearTimeout(tt.current); tt.current = setTimeout(() => setToast(null), 3000); };
   const start = (r: ScreenKey) => { if (authed) go(r); else { setNext(r); go('otp'); } };
-  const chooseRole = (m: Exclude<Mode, 'none' | 'admin'>) => {
-    setRole(m);
-    setNext(HOME_OF[m]);
-    saveString('gisna-role', m);
-    go('otp');
-  };
-  const setDisplayName = (value: string) => setDisplayNameState(value.replace(/\s{2,}/g, ' ').slice(0, 60));
-  const onAuth = () => {
+  const applyAuthenticatedUser = (accessToken: string, user: { id: string; phone_e164: string; first_name: string; last_name: string; roles: string[] }) => {
+    setAccessToken(accessToken);
     setAuthed(true);
-    saveString('gisna-authed', 'true');
-    go(next === 'otp' ? HOME_OF[role === 'none' ? 'cit' : role] : next);
+    setUserId(user.id);
+    setPhone(user.phone_e164.replace(/^\+221/, ''));
+    setDisplayNameState([user.first_name, user.last_name].filter(Boolean).join(' '));
+    setRoleCodes(user.roles);
+    const userRole: Mode = user.roles.some((item) => item.startsWith('admin_'))
+      ? 'admin'
+      : user.roles.includes('relay_manager') || user.roles.includes('relay_staff') ? 'shop' : 'cit';
+    setRole(userRole);
+    if (userRole === 'admin') go('a_dash');
+    else if (userRole === 'shop') go('shopHome');
+    else go(next === 'otp' ? 'home' : next);
   };
-  const onAdminAuth = () => {
-    setRole('admin');
-    setAuthed(true);
-    saveString('gisna-role', 'admin');
-    saveString('gisna-authed', 'true');
-    go('a_dash');
-  };
-  const createShopApplication: AppCtx['createShopApplication'] = ({ name, address, selfie, shopPhoto }) => {
-    const digits = phone.replace(/\D/g, '');
-    const previous = findShopRelay(relays, phone);
-    const normalizedName = name.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    const duplicate = relays.some((relay) => relay.ownerPhone?.replace(/\D/g, '') !== digits
-      && relay.name.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() === normalizedName);
-    if (duplicate) {
-      flash('Un Point Relais porte déjà ce nom. Choisissez un nom distinct pour éviter les confusions.');
-      return false;
-    }
-    const applicant: Relay = {
-      name: name.trim(),
-      x: previous?.x ?? 180,
-      y: previous?.y ?? 150,
-      st: 'pending',
-      stock: previous?.stock ?? 0,
-      mgr: displayName,
-      ownerPhone: phone,
-      addr: address.trim(),
-      wallet: previous?.wallet ?? 0,
-      selfie,
-      shopPhoto,
-    };
-    const updatedRelays = [...relays.filter((relay) => relay.ownerPhone?.replace(/\D/g, '') !== phone.replace(/\D/g, '')), applicant];
-    try {
-      localStorage.setItem('gisna-relays', JSON.stringify(updatedRelays));
-    } catch {
-      flash('Impossible de sauvegarder les photos. Libérez de l’espace dans le navigateur ou choisissez des fichiers plus légers.');
-      return false;
-    }
-    setRelays(updatedRelays);
-    if (previous && deposit && deposit.status !== 'returned' && deposit.relay === previous.name) {
-      setDeposit({ ...deposit, relay: applicant.name });
-    }
-    setAuthed(true);
-    setRole('shop');
-    saveString('gisna-role', 'shop');
-    saveString('gisna-authed', 'true');
-    go('shopPending');
-    return true;
-  };
+  const onAuth = applyAuthenticatedUser;
   const logout = () => {
+    clearAccessToken();
     setAuthed(false);
     setRole('none');
-    saveString('gisna-authed', 'false');
-    saveString('gisna-role', 'none');
+    setRoleCodes([]);
+    setPhone('');
+    setUserId('');
+    setDisplayNameState('');
     go('roles');
   };
   const speak = () => {
@@ -260,61 +248,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setVoice(lang === 'wo' && v[1] ? v[1] : v[0]);
     vt.current = setTimeout(() => setVoice(null), 6500);
   };
-  const withdraw = (m: string) => { setTxs((x) => [{ k: 'wd', a: -wallet, m }, ...x]); setWallet(0); flash(`${t('tx_wd')} ${m}`); };
-  const validateDeposit = (code: string) => {
-    const shopRelay = findShopRelay(relays, phone);
-    if (!deposit || deposit.status !== 'pending' || deposit.code !== code || !shopRelay || deposit.relay !== shopRelay.name) return false;
-    setRelays((list) => list.map((relay) => relay.ownerPhone?.replace(/\D/g, '') === phone.replace(/\D/g, '') ? { ...relay, stock: relay.stock + 1 } : relay));
-    setCount((c) => c + 1);
-    setDeposit({ ...deposit, status: 'secured' });
-    flash('Pièce enregistrée et placée dans une enveloppe GISNA');
-    return true;
-  };
-  const closeRetrait = (code: string) => {
-    const shopRelay = findShopRelay(relays, phone);
-    if (!deposit || deposit.status !== 'secured' || deposit.code !== code || !shopRelay || deposit.relay !== shopRelay.name) return false;
-    setRelays((list) => list.map((relay) => relay.ownerPhone?.replace(/\D/g, '') === phone.replace(/\D/g, '')
-      ? { ...relay, stock: Math.max(0, relay.stock - 1), wallet: (relay.wallet || 0) + 500 }
-      : relay));
-    setDeposit({ ...deposit, status: 'returned' });
-    if (deposit.reward === 'prime') { setWallet((w) => w + 1000); setTxs((x) => [{ k: 'prime', a: 1000 }, ...x]); } else setPts((p) => p + 100);
-    setRecovery((r) => r ? {
-      ...r,
-      status: 'done',
-      recoveredAt: new Date().toISOString(),
-      deletionAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-    } : r);
-    flash('Remise confirmée. Le stock et le Wallet ont été mis à jour.');
-    return true;
-  };
   const setTheme = (m: Theme) => setThemeState(m);
   const openMap = (i: number, r = false) => { setMapSel(i); setMapRoute(r); go('map'); };
   const upsert = <T extends { id: string }>(set: React.Dispatch<React.SetStateAction<T[]>>) => (x: T) =>
     set((l) => [x, ...l.filter((i) => i.id !== x.id)]);
-  const decide = (kind: 'pay' | 'proof', id: string, ok: boolean) => {
-    const st = ok ? 'ok' : 'ko';
-    if (kind === 'pay') {
-      setPayments((l) => l.map((p) => (p.id === id ? { ...p, status: st } : p)));
-      const proofApproved = proofs.some((proof) => proof.id === 'j-user' && proof.status === 'ok');
-      if (id === 'p-user' && ok && proofApproved) setRecovery((r) => (r && r.status === 'awaiting' ? { ...r, code: deposit?.code || r.code, status: 'ready' } : r));
-    } else {
-      setProofs((l) => l.map((p) => (p.id === id ? { ...p, status: st } : p)));
-      const paymentApproved = payments.some((payment) => payment.id === 'p-user' && payment.status === 'ok');
-      if (id === 'j-user' && ok && paymentApproved) setRecovery((r) => (r && r.status === 'awaiting' ? { ...r, code: deposit?.code || r.code, status: 'ready' } : r));
-    }
+  const decide = (_kind: 'pay', id: string, ok: boolean) => {
+    void apiPost<{ status: string }>(`/api/payments/${id}/verify`, { approved: ok })
+      .then((result) => {
+        setPayments((list) => list.map((payment) => payment.id === id
+          ? { ...payment, status: result.status === 'valide' ? 'ok' : 'ko' }
+          : payment));
+        flash(ok ? 'Paiement validé par le backend.' : 'Paiement rejeté par le backend.');
+      })
+      .catch((error: Error) => flash(error.message));
   };
   const reviewShop = (i: number, approved: boolean) => {
-    setRelays((list) => list.map((relay, index) => index === i ? { ...relay, st: approved ? 'ok' : 'rejected' } : relay));
+    const relay = relays[i];
+    if (!relay?.id) return;
+    void apiPatch(`/api/admin/relays/${relay.id}/status`, { status: approved ? 'actif' : 'suspendu' })
+      .then(() => setRelays((list) => list.map((item) => item.id === relay.id ? { ...item, st: approved ? 'ok' : 'rejected' } : item)))
+      .catch((error: Error) => flash(error.message));
   };
-  const togglePaid = (id: string) => setPayouts((l) => l.map((p) => (p.id === id ? { ...p, paid: true } : p)));
-  const stock = relays.reduce((total, relay) => total + relay.stock, 0);
-  const shopWallet = findShopRelay(relays, phone)?.wallet || 0;
-
   const A: AppCtx = {
-    t, lang, theme, scr, go, flash, start, authed, role, phone, displayName, setPhone, setDisplayName, setLang, onAuth, onAdminAuth, logout, createShopApplication, chooseRole, wallet, pts, txs, deposit, setDeposit, recovery, setRecovery,
-    stock, shopWallet, count, setVk, withdraw, validateDeposit, closeRetrait, mapSel, setMapSel, mapRoute, setMapRoute, openMap,
-    relays, payments, proofs, payouts, addPayment: upsert(setPayments), addProof: upsert(setProofs), decide, reviewShop,
-    togglePaid, setTheme,
+    t, lang, theme, scr, go, flash, start, authed, role, roleCodes, userId, phone, displayName, setLang, onAuth, logout, wallet, pts, deposit, setDeposit, recovery, setRecovery,
+    setVk, mapSel, setMapSel, mapRoute, setMapRoute, openMap,
+    relays, payments, addPayment: upsert(setPayments), decide, reviewShop,
+    setTheme,
   };
   const S: ShellState = { mode, voice, toast, speak, clearVoice: () => setVoice(null), setLang };
   return <Ctx.Provider value={A}><Shell.Provider value={S}>{children}</Shell.Provider></Ctx.Provider>;

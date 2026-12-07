@@ -1,14 +1,13 @@
-import { ArrowRight, Package, ScanLine, Store, Wallet } from 'lucide-react';
-import { N } from '@/lib/format';
+import { ArrowRight, ScanLine, Store } from 'lucide-react';
 import { findShopRelay } from '@/lib/relay';
 import { useA, useVk } from '@/context/AppContext';
 import { Card } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 
 export function ShopHome() {
-  const { t, go, shopWallet, relays, phone } = useA(); useVk('shopHome');
-  const relay = findShopRelay(relays, phone);
-  if (!relay) return <Screen><Card className="text-center py-8 space-y-3"><p className="font-bold">Aucun Point Relais n’est associé à ce numéro.</p><p className="text-sm text-slate2">Déconnectez-vous et reprenez la demande avec le numéro utilisé lors de l’inscription.</p></Card></Screen>;
+  const { t, go, relays, userId } = useA(); useVk('shopHome');
+  const relay = findShopRelay(relays, userId);
+  if (!relay) return <Screen><Card className="text-center py-8 space-y-3"><p className="font-bold">Aucun Point Relais n’est associé à ce compte.</p><p className="text-sm text-slate2">Un administrateur doit attribuer le rôle de responsable et rattacher un relais au compte.</p></Card></Screen>;
   return (
     <Screen>
       <Card className="flex items-center gap-3"><span className="h-10 w-10 rounded-xl bg-baobab/10 text-baobab grid place-items-center"><Store size={19} strokeWidth={1.8} /></span>
@@ -18,10 +17,6 @@ export function ShopHome() {
         <span className="flex-1"><span className="block text-base font-semibold leading-tight">{t('shopOperations')}</span><span className="block text-sm text-white/80 mt-1">{t('shopOperationsHint')}</span></span>
         <ArrowRight size={19} strokeWidth={1.8} />
       </button>
-      <div className="grid grid-cols-2 gap-3">
-        <Card><Package size={19} strokeWidth={1.8} className="text-baobab" /><p className="text-2xl font-semibold mt-3 tabular-nums">{relay.stock}</p><p className="text-xs text-slate2 font-medium mt-0.5">{t('stock')}</p></Card>
-        <Card><Wallet size={19} strokeWidth={1.8} className="text-baobab" /><p className="text-2xl font-semibold mt-3 tabular-nums">{N(shopWallet)}</p><p className="text-xs text-slate2 font-medium mt-0.5">Wallet de démo · FCFA</p></Card>
-      </div>
     </Screen>
   );
 }

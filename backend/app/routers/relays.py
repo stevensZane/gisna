@@ -2,11 +2,13 @@ from datetime import datetime, timezone
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from geoalchemy2 import Geometry
 from geoalchemy2.elements import WKTElement
-from sqlalchemy import desc, select
+from sqlalchemy import cast, desc, func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.security import decode_access_token
 from app.models.enums import (
     ClaimStatus,
     EnvelopeStatus,
@@ -17,9 +19,11 @@ from app.models.enums import (
     RelayStatus,
     RewardChoice,
     RoleCode,
+    ScopeType,
 )
 from app.models.models import (
     Claim,
+    DocumentType,
     Envelope,
     EnvelopeEvent,
     FeeConfig,
@@ -30,7 +34,10 @@ from app.models.models import (
     LedgerTransaction,
     PointsLedger,
     RelayPoint,
+    Role,
     StatusEvent,
+    UserRole,
+    Zone,
     User,
 )
 from app.schemas.relays import HandoverCompleteIn, HandoverOut, RelayCreateIn, RelayOut
@@ -96,17 +103,62 @@ def _compute_split_xof(amount_xof: int, fee_cfg: FeeConfig | None) -> dict[str, 
 @router.get("", response_model=list[RelayOut])
 def list_relays(
     zone_id: uuid.UUID | None = Query(default=None),
-    only_active: bool = Query(default=True),
     db: Session = Depends(get_db),
 ) -> list[RelayOut]:
     """Liste les points relais disponibles."""
-    stmt = select(RelayPoint)
+    longitude = func.ST_X(cast(RelayPoint.geom, Geometry(srid=4326))).label("longitude")
+    latitude = func.ST_Y(cast(RelayPoint.geom, Geometry(srid=4326))).label("latitude")
+    stmt = select(RelayPoint, longitude, latitude)
     if zone_id is not None:
         stmt = stmt.where(RelayPoint.zone_id == zone_id)
-    if only_active:
-        stmt = stmt.where(RelayPoint.status == RelayStatus.ACTIF.value)
-    relays = db.scalars(stmt).all()
-    return [RelayOut.model_validate(r) for r in relays]
+    stmt = stmt.where(RelayPoint.status == RelayStatus.ACTIF.value)
+    rows = db.execute(stmt).all()
+    return [
+        RelayOut.model_validate(relay).model_copy(
+            update={"longitude": float(lon), "latitude": float(lat)}
+        )
+        for relay, lon, lat in rows
+    ]
+
+
+@router.get("/mine", response_model=list[RelayOut])
+def list_my_relays(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[RelayOut]:
+    longitude = func.ST_X(cast(RelayPoint.geom, Geometry(srid=4326))).label("longitude")
+    latitude = func.ST_Y(cast(RelayPoint.geom, Geometry(srid=4326))).label("latitude")
+    rows = db.execute(
+        select(RelayPoint, longitude, latitude)
+        .where(RelayPoint.manager_user_id == current_user.id)
+        .order_by(RelayPoint.created_at.desc())
+    ).all()
+    return [
+        RelayOut.model_validate(relay).model_copy(
+            update={"longitude": float(lon), "latitude": float(lat)}
+        )
+        for relay, lon, lat in rows
+    ]
+
+
+@router.get("/catalog/document-types", response_model=list[dict[str, str]])
+def list_document_types(db: Session = Depends(get_db)) -> list[dict[str, str]]:
+    rows = db.scalars(
+        select(DocumentType).where(DocumentType.active.is_(True)).order_by(DocumentType.label_fr)
+    ).all()
+    return [
+        {"id": str(row.id), "code": row.code, "label_fr": row.label_fr}
+        for row in rows
+    ]
+
+
+@router.get("/catalog/zones", response_model=list[dict[str, str]])
+def list_zones(db: Session = Depends(get_db)) -> list[dict[str, str]]:
+    rows = db.scalars(select(Zone).order_by(Zone.level, Zone.name)).all()
+    return [
+        {"id": str(row.id), "name": row.name, "level": row.level}
+        for row in rows
+    ]
 
 
 @router.post("", response_model=RelayOut, status_code=status.HTTP_201_CREATED)
@@ -128,9 +180,25 @@ def create_relay_request(
         manager_user_id=current_user.id,
     )
     db.add(relay)
+    role = db.scalar(select(Role).where(Role.code == RoleCode.RELAY_MANAGER.value))
+    if role is None:
+        role = Role(code=RoleCode.RELAY_MANAGER.value, label="Responsable Point Relais")
+        db.add(role)
+        db.flush()
+    db.add(
+        UserRole(
+            user_id=current_user.id,
+            role_id=role.id,
+            scope_type=ScopeType.RELAY.value,
+            scope_id=relay.id,
+            granted_at=_utc_now(),
+        )
+    )
     db.commit()
     db.refresh(relay)
-    return RelayOut.model_validate(relay)
+    return RelayOut.model_validate(relay).model_copy(
+        update={"longitude": payload.longitude, "latitude": payload.latitude}
+    )
 
 
 @router.post("/handovers/complete", response_model=HandoverOut)
@@ -158,6 +226,13 @@ def complete_handover(
             detail="La reclamation n'est pas prete pour la remise physique",
         )
 
+    pass_payload = decode_access_token(payload.pass_code)
+    if pass_payload.get("typ") != "claim_pass" or pass_payload.get("sub") != str(claim.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Pass invalide pour cette reclamation",
+        )
+
     now = _utc_now()
     if claim.pass_expires_at is not None and claim.pass_expires_at <= now:
         raise HTTPException(
@@ -179,6 +254,12 @@ def complete_handover(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Point relais introuvable",
+        )
+
+    if relay.status != RelayStatus.ACTIF.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Le point relais n'est pas actif",
         )
 
     roles = get_user_role_codes(current_user)

@@ -18,6 +18,7 @@ import ShopA from '@/pages/shop/ShopA';
 import ShopB from '@/pages/shop/ShopB';
 import ShopOptions from '@/pages/shop/ShopOptions';
 import ShopPending from '@/pages/shop/ShopPending';
+import ShopApply from '@/pages/shop/ShopApply';
 import AdminLogin from '@/pages/admin/AdminLogin';
 import ADash from '@/pages/admin/ADash';
 import { APay, AProofs } from '@/pages/admin/Queue';
@@ -46,7 +47,7 @@ export default function App() {
           <Route path={ROUTES.shopB.path} element={<ShopB />} />
           <Route path={ROUTES.shopOptions.path} element={<ShopOptions />} />
           <Route path={ROUTES.shopPending.path} element={<ShopPending />} />
-          <Route path={ROUTES.shopApply.path} element={<Otp />} />
+          <Route path={ROUTES.shopApply.path} element={<ShopApply />} />
           <Route path={ROUTES.adminLogin.path} element={<AdminLogin />} />
           <Route path={ROUTES.a_dash.path} element={<ADash />} />
           <Route path={ROUTES.a_pay.path} element={<APay />} />

@@ -1,19 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Banknote, ChevronRight, History, LogOut, Settings, Smartphone, Wallet, Waves, Wifi, WifiOff, X } from 'lucide-react';
+import { ChevronRight, History, LogOut, Settings, Wallet, Wifi, WifiOff } from 'lucide-react';
 import { N, cx } from '@/lib/format';
 import { LV } from '@/data/levels';
 import { useA, useVk } from '@/context/AppContext';
-import { Btn, Card, Choice, Row } from '@/components/ui/kit';
+import { Card } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 import { Locked } from '@/components/ui/Locked';
 import { Preferences } from '@/components/layout/Preferences';
 
 export function Profile() {
-  const { t, authed, phone, displayName, wallet, pts, txs, withdraw, logout, go } = useA(); useVk('profile');
-  const [sheet, setSheet] = useState(false);
+  const { t, authed, phone, displayName, wallet, pts, logout, go } = useA(); useVk('profile');
   const [settingsSheet, setSettingsSheet] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
-  const [wm, setWm] = useState<string | null>(null);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
     window.addEventListener('online', update); window.addEventListener('offline', update);
@@ -22,7 +20,6 @@ export function Profile() {
   if (!authed) return <Locked to="profile" />;
   const li = LV.reduce((a, l, i) => (pts >= l.min ? i : a), 0); const nx = LV[li + 1];
   const pct = nx ? Math.round(((pts - LV[li].min) / (nx.min - LV[li].min)) * 100) : 100;
-  const can = wallet >= 2000;
   const LiIcon = LV[li].I;
   return (
     <div className="flex-1 flex flex-col min-h-0 relative">
@@ -34,10 +31,7 @@ export function Profile() {
         </div>
         <div className="rounded-2xl bg-baobab text-white p-4">
           <div className="flex items-center justify-between"><div><p className="text-xs font-bold text-white/70">{t('walletT')}</p><p className="text-2xl font-extrabold tabular-nums mt-0.5">{N(wallet)} <span className="text-sm">FCFA</span></p></div><span className="h-11 w-11 rounded-xl bg-white/10 grid place-items-center"><Wallet size={22} className="text-teranga" /></span></div>
-          <div className="mt-3"><div className="h-1.5 rounded-full bg-white/20 overflow-hidden"><i className="block h-full bg-teranga rounded-full transition-all" style={{ width: `${Math.min(100, wallet / 20)}%` }} /></div>
-            {!can && <p className="text-xs text-white/75 mt-1.5">{t('need', N(2000 - wallet))}</p>}</div>
-          <button disabled={!can} onClick={() => { setWm(null); setSheet(true); }} className="mt-3 h-11 w-full rounded-xl bg-teranga text-ink font-bold flex items-center justify-center gap-2 disabled:opacity-50"><Banknote size={18} />Retirer</button>
-          <p className="mt-2 text-xs text-white/75">Wallet de démonstration : aucun transfert réel n’est effectué.</p>
+          <p className="mt-2 text-xs text-white/75">Solde calculé à partir du ledger GISNA.</p>
         </div>
         <Card className="py-3">
           <div className="flex items-center gap-3">
@@ -53,10 +47,10 @@ export function Profile() {
         <Card className="py-3">
           <div className={cx('flex items-center gap-3', online ? 'text-baobab' : 'text-teranga')}>
             {online ? <Wifi size={20} /> : <WifiOff size={20} />}
-            <div className="flex-1"><p className="font-bold text-sm">{online ? 'Connexion disponible' : 'Mode hors ligne'}</p><p className="text-xs text-slate2 mt-0.5">Données de démonstration enregistrées sur cet appareil.</p></div>
+            <div className="flex-1"><p className="font-bold text-sm">{online ? 'Connexion disponible' : 'Mode hors ligne'}</p><p className="text-xs text-slate2 mt-0.5">Les données de compte proviennent du serveur GISNA.</p></div>
           </div>
         </Card>
-        <Card className="py-2"><h2 className="font-extrabold py-2">{t('hist')}</h2>{txs.map((x, i) => <Row key={i} k={`${t('tx_' + x.k)}${x.m ? ' ' + x.m : ''}`} v={<span className={x.a > 0 ? 'text-baobab' : ''}>{`${x.a > 0 ? '+' : ''}${N(x.a)} FCFA`}</span>} />)}</Card>
+        <Card className="text-sm text-slate2">Les retraits et l’historique détaillé ne sont pas encore disponibles dans l’API.</Card>
       </Screen>
       {settingsSheet && (
         <div className="absolute inset-0 z-30 bg-sable flex flex-col animate-fade">
@@ -67,16 +61,6 @@ export function Profile() {
               <button onClick={logout} className="w-full h-12 flex items-center gap-3 text-sm font-bold text-left text-coral border-t border-line"><LogOut size={18} /><span>Se déconnecter</span></button>
             </Card>
           </Screen>
-        </div>
-      )}
-      {sheet && (
-        <div className="absolute inset-0 bg-ink/50 flex items-end z-20 animate-fade" onClick={() => setSheet(false)}>
-          <div className="w-full rounded-t-3xl bg-sable p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between"><h2 className="font-extrabold text-lg">{t('chooseM')}</h2><button aria-label="Fermer" onClick={() => setSheet(false)} className="h-11 w-11 grid place-items-center rounded-full bg-white border border-line"><X size={20} /></button></div>
-            <Choice on={wm === 'Wave'} onClick={() => setWm('Wave')} icon={Waves} title="Wave" />
-            <Choice on={wm === 'Orange Money'} onClick={() => setWm('Orange Money')} icon={Smartphone} title="Orange Money" />
-            <Btn disabled={!wm} onClick={() => { if (wm) withdraw(wm); setSheet(false); }}>{t('wdBtn', N(wallet))}</Btn>
-          </div>
         </div>
       )}
     </div>

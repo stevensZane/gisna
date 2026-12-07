@@ -25,6 +25,8 @@ class RelayOut(BaseModel):
     zone_id: uuid.UUID
     address: str
     landmark: str | None = None
+    longitude: float | None = None
+    latitude: float | None = None
     hours: dict | None = None
     status: RelayStatus
     manager_user_id: uuid.UUID
@@ -34,7 +36,7 @@ class RelayOut(BaseModel):
 
 class HandoverCompleteIn(BaseModel):
     claim_id: uuid.UUID
-    pass_code: str = Field(..., min_length=4, max_length=64)
+    pass_code: str = Field(..., min_length=4, max_length=1024)
     face_check: FaceCheckStatus
     proof_photo_key: str | None = Field(default=None, max_length=500)
     notes: str | None = Field(default=None, max_length=500)

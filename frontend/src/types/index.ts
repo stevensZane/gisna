@@ -11,17 +11,14 @@ export type ScreenKey =
 export type Status = 'pending' | 'ok' | 'ko';
 
 export interface Relay {
-  name: string; dist?: string; x: number; y: number; st: 'ok' | 'pending' | 'rejected'; stock: number;
-  mgr: string; addr: string; mark?: string; hours?: string;
-  selfie?: string; shopPhoto?: string; ownerPhone?: string; wallet?: number;
+  id?: string; managerUserId?: string; name: string; dist?: string; x: number; y: number; longitude?: number; latitude?: number; st: 'ok' | 'pending' | 'rejected';
+  mgr?: string; addr: string; mark?: string; hours?: string;
+  ownerPhone?: string;
 }
 export interface Level { n: string; min: number; I: LucideIcon }
-export interface Tx { k: 'prime' | 'wd'; a: number; m?: string }
-export interface Deposit { relay: string; reward: string; code: string; doc: string; status: 'pending' | 'secured' | 'returned' }
-export interface Recovery { code: string; env: string; status: 'awaiting' | 'ready' | 'done'; recoveredAt?: string; deletionAt?: string }
-export interface Payment { id: string; name: string; amount: number; method: string; ref: string; when: string; status: Status }
-export interface Proof { id: string; name: string; type: string; nin: string; status: Status }
-export interface Payout { id: string; who: string; role: string; via: string; amount: number; paid: boolean }
+export interface Deposit { id?: string; relayId?: string; relay: string; reward: string; code: string; doc: string; status: 'pending' | 'secured' | 'returned' }
+export interface Recovery { code: string; env: string; status: 'awaiting' | 'ready' | 'done'; claimId?: string; relayId?: string; passCode?: string; recoveredAt?: string; deletionAt?: string }
+export interface Payment { id: string; claimId?: string; name: string; amount: number; method: string; ref: string; when: string; status: Status }
 
 export type DictValue = string | string[] | ((...a: any[]) => string);
 export type Dict = Record<string, DictValue[]>;
@@ -30,21 +27,19 @@ export interface AppCtx {
   t: (k: string, ...a: any[]) => any;
   lang: Lang; theme: Theme; scr: ScreenKey;
   go: (s: ScreenKey) => void; flash: (m: string) => void; start: (r: ScreenKey) => void;
-  authed: boolean; role: Mode; phone: string; displayName: string; setPhone: (v: string) => void; setDisplayName: (v: string) => void;
-  onAuth: () => void; onAdminAuth: () => void; logout: () => void;
-  createShopApplication: (application: { name: string; address: string; selfie: string; shopPhoto: string }) => boolean;
-  chooseRole: (m: Exclude<Mode, 'none' | 'admin'>) => void;
-  wallet: number; pts: number; txs: Tx[];
+  authed: boolean; role: Mode; userId: string; phone: string; displayName: string;
+  onAuth: (accessToken: string, user: { id: string; phone_e164: string; first_name: string; last_name: string; roles: string[] }) => void; logout: () => void;
+  roleCodes: string[];
+  wallet: number; pts: number;
   deposit: Deposit | null; setDeposit: (d: Deposit | null | ((d: Deposit | null) => Deposit | null)) => void;
   recovery: Recovery | null; setRecovery: (r: Recovery | null | ((r: Recovery | null) => Recovery | null)) => void;
-  stock: number; shopWallet: number; count: number; setVk: (k: string) => void;
-  withdraw: (m: string) => void; validateDeposit: (code: string) => boolean; closeRetrait: (code: string) => boolean;
+  setVk: (k: string) => void;
   mapSel: number; setMapSel: (i: number) => void; mapRoute: boolean; setMapRoute: (b: boolean) => void;
   openMap: (i: number, r?: boolean) => void;
-  relays: Relay[]; payments: Payment[]; proofs: Proof[]; payouts: Payout[];
-  addPayment: (p: Payment) => void; addProof: (p: Proof) => void;
-  decide: (kind: 'pay' | 'proof', id: string, ok: boolean) => void;
-  reviewShop: (i: number, approved: boolean) => void; togglePaid: (id: string) => void;
+  relays: Relay[]; payments: Payment[];
+  addPayment: (p: Payment) => void;
+  decide: (kind: 'pay', id: string, ok: boolean) => void;
+  reviewShop: (i: number, approved: boolean) => void;
   setLang: (lang: Lang) => void;
   setTheme: (theme: Theme) => void;
 }

@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import and_, select
+from geoalchemy2 import Geometry
+from sqlalchemy import and_, cast, func, select
 from sqlalchemy.orm import Session
 
 import uuid
@@ -19,6 +20,7 @@ from app.models.models import (
     User,
     UserRole,
 )
+from app.schemas.relays import RelayOut
 from app.schemas.admin import (
     AssignRoleIn,
     IncidentCreateIn,
@@ -33,6 +35,22 @@ router = APIRouter()
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+@router.get("/relays", response_model=list[RelayOut])
+def list_relays_for_admin(
+    _: User = Depends(require_roles(RoleCode.ADMIN_SUPPORT.value, RoleCode.ADMIN_FINANCE.value)),
+    db: Session = Depends(get_db),
+) -> list[RelayOut]:
+    longitude = func.ST_X(cast(RelayPoint.geom, Geometry(srid=4326))).label("longitude")
+    latitude = func.ST_Y(cast(RelayPoint.geom, Geometry(srid=4326))).label("latitude")
+    rows = db.execute(select(RelayPoint, longitude, latitude).order_by(RelayPoint.created_at.desc())).all()
+    return [
+        RelayOut.model_validate(relay).model_copy(
+            update={"longitude": float(lon), "latitude": float(lat)}
+        )
+        for relay, lon, lat in rows
+    ]
 
 
 @router.post("/roles/assign", status_code=status.HTTP_201_CREATED)

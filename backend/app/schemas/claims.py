@@ -52,5 +52,12 @@ class ClaimOut(BaseModel):
     created_at: datetime
 
 
+class ClaimPassOut(BaseModel):
+    claim_id: uuid.UUID
+    relay_id: uuid.UUID
+    pass_code: str
+    pass_expires_at: datetime
+
+
 class NinVerifyIn(BaseModel):
     nin_last4: str = Field(..., min_length=4, max_length=4, pattern=r"^\d{4}$")

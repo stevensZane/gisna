@@ -21,6 +21,7 @@ class OtpRequestOut(BaseModel):
     channel: OtpChannel
     expires_at: datetime
     message: str
+    dev_code: str | None = None
 
 
 class OtpVerifyIn(BaseModel):

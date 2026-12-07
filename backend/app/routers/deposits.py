@@ -131,6 +131,19 @@ def create_deposit(
     return DepositOut.model_validate(report)
 
 
+@router.get("/mine", response_model=list[DepositOut])
+def list_my_deposits(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[DepositOut]:
+    reports = db.scalars(
+        select(FoundReport)
+        .where(FoundReport.finder_id == current_user.id)
+        .order_by(FoundReport.created_at.desc())
+    ).all()
+    return [DepositOut.model_validate(report) for report in reports]
+
+
 @router.post("/secure-envelope", response_model=EnvelopeSecureOut)
 def secure_envelope(
     payload: EnvelopeSecureIn,
@@ -165,6 +178,12 @@ def secure_envelope(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Point relais associe introuvable",
+        )
+
+    if relay.status != "actif":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Le point relais n'est pas encore actif",
         )
 
     if RoleCode.RELAY_MANAGER.value in roles and relay.manager_user_id != current_user.id:
