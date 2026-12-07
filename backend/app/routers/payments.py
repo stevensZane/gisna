@@ -1,12 +1,14 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
+from pydantic import BaseModel, Field
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.security import hash_secret
 from app.models.enums import (
     ClaimStatus,
     EnvelopeStatus,
@@ -16,6 +18,8 @@ from app.models.enums import (
     PaymentProvider,
     PaymentPurpose,
     PaymentStatus,
+    PayoutItemStatus,
+    PayoutStatus,
     RefundStatus,
     RoleCode,
 )
@@ -28,6 +32,8 @@ from app.models.models import (
     LedgerTransaction,
     Payment,
     PaymentProof,
+    Payout,
+    PayoutItem,
     PointsLedger,
     Refund,
     StatusEvent,
@@ -43,6 +49,13 @@ from app.schemas.payments import (
 from deps import get_current_user, require_roles
 
 router = APIRouter()
+
+
+class WithdrawalRequestIn(BaseModel):
+    amount_xof: int = Field(gt=0)
+    provider: PaymentProvider
+    destination_phone: str | None = None
+    idempotency_key: str | None = None
 
 
 def _utc_now() -> datetime:
@@ -76,6 +89,14 @@ def _get_or_create_ledger_account(
         db.add(account)
         db.flush()
     return account
+
+
+def _compute_teranga_level(points: int) -> str:
+    if points >= 1000:
+        return "Ambassadeur Teranga"
+    if points >= 300:
+        return "Citoyen Solidaire"
+    return "Contributeur"
 
 
 @router.post("/submit", response_model=PaymentOut, status_code=status.HTTP_201_CREATED)
@@ -421,3 +442,153 @@ def get_wallet_summary(
         balance_xof=balance_xof,
         points_balance=points_balance,
     )
+
+
+@router.get("/me/transactions", response_model=list[dict])
+def list_my_transactions(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Retourne l'historique des transactions financieres du citoyen connecte."""
+    account = db.scalar(
+        select(LedgerAccount).where(
+            LedgerAccount.owner_type == LedgerOwnerType.USER.value,
+            LedgerAccount.owner_id == current_user.id,
+            LedgerAccount.kind == "finder_reward",
+        )
+    )
+    if account is None:
+        return []
+
+    rows = db.execute(
+        select(LedgerEntry, LedgerTransaction)
+        .join(LedgerTransaction, LedgerEntry.transaction_id == LedgerTransaction.id)
+        .where(LedgerEntry.account_id == account.id)
+        .order_by(desc(LedgerEntry.occurred_at))
+    ).all()
+
+    return [
+        {
+            "entry_id": str(entry.id),
+            "transaction_id": str(tx.id),
+            "kind": tx.kind,
+            "amount_xof": entry.amount_xof,
+            "ref_type": tx.ref_type,
+            "ref_id": str(tx.ref_id) if tx.ref_id else None,
+            "occurred_at": entry.occurred_at.isoformat(),
+        }
+        for entry, tx in rows
+    ]
+
+
+@router.post("/me/withdrawals", status_code=status.HTTP_201_CREATED, response_model=dict)
+def request_my_withdrawal(
+    payload: WithdrawalRequestIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Cree une demande de retrait de prime vers Wave ou Orange Money."""
+    account = db.scalar(
+        select(LedgerAccount).where(
+            LedgerAccount.owner_type == LedgerOwnerType.USER.value,
+            LedgerAccount.owner_id == current_user.id,
+            LedgerAccount.kind == "finder_reward",
+        )
+    )
+    balance_xof = 0
+    if account is not None:
+        balance_xof = int(
+            db.scalar(
+                select(func.coalesce(func.sum(LedgerEntry.amount_xof), 0)).where(
+                    LedgerEntry.account_id == account.id
+                )
+            )
+            or 0
+        )
+
+    if account is None or balance_xof < payload.amount_xof:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Solde insuffisant pour ce retrait",
+        )
+
+    now = _utc_now()
+    week_monday = date.fromordinal(now.date().toordinal() - now.date().weekday())
+    payout_batch = db.scalar(select(Payout).where(Payout.week_start == week_monday))
+    if payout_batch is None:
+        payout_batch = Payout(
+            week_start=week_monday,
+            status=PayoutStatus.PRET.value,
+            created_at=now,
+        )
+        db.add(payout_batch)
+        db.flush()
+
+    dest_phone = (payload.destination_phone or current_user.phone_e164).strip()
+    item = PayoutItem(
+        payout_id=payout_batch.id,
+        account_id=account.id,
+        amount_xof=payload.amount_xof,
+        provider=payload.provider.value,
+        destination_hash=hash_secret(dest_phone),
+        status=PayoutItemStatus.A_PAYER.value,
+    )
+    db.add(item)
+    db.flush()
+
+    tx = LedgerTransaction(
+        kind=LedgerTransactionKind.PAYOUT.value,
+        ref_type="payout_item",
+        ref_id=item.id,
+        idempotency_key=payload.idempotency_key or f"payout_req:{item.id}",
+        occurred_at=now,
+    )
+    db.add(tx)
+    db.flush()
+
+    db.add(
+        LedgerEntry(
+            transaction_id=tx.id,
+            account_id=account.id,
+            amount_xof=-payload.amount_xof,
+            occurred_at=now,
+        )
+    )
+    db.commit()
+    db.refresh(item)
+
+    return {
+        "payout_item_id": str(item.id),
+        "amount_xof": item.amount_xof,
+        "provider": item.provider,
+        "status": item.status,
+    }
+
+
+@router.get("/me/rewards", response_model=dict)
+def get_my_rewards(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Retourne les Points Teranga, le niveau citoyen et l'historique des points."""
+    entries = db.scalars(
+        select(PointsLedger)
+        .where(PointsLedger.user_id == current_user.id)
+        .order_by(desc(PointsLedger.created_at))
+    ).all()
+    total_points = sum(e.delta for e in entries)
+
+    return {
+        "user_id": str(current_user.id),
+        "points_balance": total_points,
+        "level": _compute_teranga_level(total_points),
+        "history": [
+            {
+                "id": str(e.id),
+                "delta": e.delta,
+                "reason": e.reason,
+                "created_at": e.created_at.isoformat(),
+            }
+            for e in entries
+        ],
+    }

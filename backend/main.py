@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.enums import RoleCode, ScopeType, UserStatus
 from app.models.models import Role, User, UserRole
-from app.routers import auth, deposits, claims, relays, payments, admin
+from app.routers import auth, deposits, claims, relays, payments, admin, uploads, frontend_compat
 
 from pathlib import Path
 
@@ -113,6 +113,8 @@ app.include_router(deposits.router, prefix="/api/deposits", tags=["Depots & Enve
 app.include_router(claims.router, prefix="/api/claims", tags=["Recherche & Reclamations"])
 app.include_router(payments.router, prefix="/api/payments", tags=["Paiements & Sequestre"])
 app.include_router(admin.router, prefix="/api/admin", tags=["Administration"])
+app.include_router(uploads.router, prefix="/api/uploads", tags=["Televersements"])
+app.include_router(frontend_compat.router, prefix="/api", tags=["Parcours Frontend"])
 
 DOCS_HTML_PATH = Path(__file__).resolve().parent / "docs_frontend.html"
 

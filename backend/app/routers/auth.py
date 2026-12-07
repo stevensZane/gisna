@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import secrets
 import unicodedata
-import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
@@ -10,15 +9,24 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import create_access_token, hash_secret, verify_secret
-from app.models.enums import OtpChannel, RoleCode, ScopeType, UserStatus
-from app.models.models import Device, OtpChallenge, Role, Session as UserSession, User, UserRole
+from app.models.enums import LocaleCode, OtpChannel, RoleCode, ScopeType, UserStatus
+from app.models.models import (
+    Device,
+    OtpChallenge,
+    Role,
+    Session as UserSession,
+    User,
+    UserRole,
+)
 from app.schemas.auth import (
+    LogoutIn,
     OtpRequestIn,
     OtpRequestOut,
     OtpVerifyIn,
     RefreshTokenIn,
     TokenPairOut,
     UserMeOut,
+    UserMeUpdateIn,
 )
 from deps import get_current_user, get_user_role_codes
 
@@ -135,6 +143,20 @@ def _issue_session_tokens(
     )
 
 
+def _build_user_me_out(user: User) -> UserMeOut:
+    return UserMeOut(
+        id=user.id,
+        phone_e164=user.phone_e164,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        locale=user.locale,
+        status=user.status,
+        country_code=user.country_code,
+        phone_verified_at=user.phone_verified_at,
+        roles=sorted(get_user_role_codes(user)),
+    )
+
+
 @router.post("/otp/request", response_model=OtpRequestOut, status_code=status.HTTP_201_CREATED)
 def request_otp(
     payload: OtpRequestIn,
@@ -160,7 +182,6 @@ def request_otp(
     db.commit()
     db.refresh(challenge)
 
-    # Branche ici l'appel asynchrone/externe vers ton fournisseur SMS ou WhatsApp Business.
     return OtpRequestOut(
         challenge_id=challenge.id,
         phone_e164=challenge.phone_e164,
@@ -313,17 +334,75 @@ def refresh_session(
     return tokens
 
 
+@router.post("/logout", status_code=status.HTTP_200_OK)
+def logout_session(
+    payload: LogoutIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Revoque la session associee au jeton de rafraichissement de l'utilisateur."""
+    now = _utc_now()
+    sessions = db.scalars(
+        select(UserSession).where(
+            UserSession.user_id == current_user.id,
+            UserSession.revoked_at.is_(None),
+        )
+    ).all()
+
+    revoked_count = 0
+    for sess in sessions:
+        if verify_secret(payload.refresh_token, sess.refresh_hash):
+            sess.revoked_at = now
+            revoked_count += 1
+
+    if revoked_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Session introuvable ou deja fermee",
+        )
+
+    db.commit()
+    return {"status": "logged_out", "revoked_at": now.isoformat()}
+
+
 @router.get("/me", response_model=UserMeOut)
 def get_me(current_user: User = Depends(get_current_user)) -> UserMeOut:
     """Retourne le profil et les roles de l'utilisateur connecte."""
-    return UserMeOut(
-        id=current_user.id,
-        phone_e164=current_user.phone_e164,
-        first_name=current_user.first_name,
-        last_name=current_user.last_name,
-        locale=current_user.locale,
-        status=current_user.status,
-        country_code=current_user.country_code,
-        phone_verified_at=current_user.phone_verified_at,
-        roles=sorted(get_user_role_codes(current_user)),
-    )
+    return _build_user_me_out(current_user)
+
+
+@router.patch("/me", response_model=UserMeOut)
+def update_me(
+    payload: UserMeUpdateIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserMeOut:
+    """Met a jour les informations de profil autorisees de l'utilisateur connecte."""
+    name_changed = False
+    if payload.first_name is not None:
+        cleaned_first = payload.first_name.strip()
+        if not cleaned_first:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Le prenom ne peut pas etre vide",
+            )
+        current_user.first_name = cleaned_first
+        name_changed = True
+
+    if payload.last_name is not None:
+        current_user.last_name = payload.last_name.strip()
+        name_changed = True
+
+    if name_changed:
+        current_user.name_norm = _normalize_name(
+            current_user.first_name, current_user.last_name
+        )
+
+    if payload.locale is not None:
+        current_user.locale = (
+            payload.locale.value if isinstance(payload.locale, LocaleCode) else payload.locale
+        )
+
+    db.commit()
+    db.refresh(current_user)
+    return _build_user_me_out(current_user)

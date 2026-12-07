@@ -21,6 +21,8 @@
       --post-bg: #dcfce7;
       --patch: #b45309;
       --patch-bg: #fef3c7;
+      --put: #4338ca;
+      --put-bg: #e0e7ff;
     }
 
     * {
@@ -58,7 +60,7 @@
     .layout {
       display: grid;
       grid-template-columns: 250px 1fr;
-      max-width: 1240px;
+      max-width: 1280px;
       margin: 0 auto;
       gap: 24px;
       padding: 24px;
@@ -178,6 +180,7 @@
     .method.GET { color: var(--get); background: var(--get-bg); }
     .method.POST { color: var(--post); background: var(--post-bg); }
     .method.PATCH { color: var(--patch); background: var(--patch-bg); }
+    .method.PUT { color: var(--put); background: var(--put-bg); }
 
     .path {
       font-family: monospace;
@@ -213,6 +216,23 @@
       padding-left: 20px;
     }
 
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 14px;
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+    }
+
+    th {
+      background: #f8fafc;
+    }
+
     @media (max-width: 820px) {
       .layout {
         grid-template-columns: 1fr;
@@ -225,50 +245,72 @@
 </head>
 <body>
   <header>
-    <h1>GISNA API (Fattaleeku ak Sutura) - Guide Frontend MVP</h1>
-    <p>Base URL locale : <code>http://127.0.0.1:8000</code> | Auth : <code>Authorization: Bearer &lt;access_token&gt;</code></p>
+    <h1>GISNA API (Fattaleeku ak Sutura) - Documentation Frontend</h1>
+    <p>Base URL locale : <code>http://localhost:8000</code> | Auth : <code>Authorization: Bearer &lt;access_token&gt;</code></p>
   </header>
 
   <div class="layout">
     <nav>
       <h2>Navigation</h2>
-      <a href="#workflow">Parcours MVP</a>
-      <a href="#rules">Regles metier cles</a>
+      <a href="#workflow">Parcours complets</a>
+      <a href="#rules">Regles metier &amp; erreurs</a>
       <a href="#endpoints">Catalogue routes</a>
       <a href="#seed">Comptes &amp; donnees seed</a>
     </nav>
 
     <main>
       <section id="workflow" class="card">
-        <h2>Parcours bout en bout (MVP)</h2>
+        <h2>Parcours bout en bout</h2>
         <ul>
-          <li><strong>Connexion :</strong> Demander un OTP (<code>/api/auth/otp/request</code>) puis verifier le code (<code>/api/auth/otp/verify</code>) pour obtenir <code>access_token</code> et <code>refresh_token</code>.</li>
-          <li><strong>Depot trouveur :</strong> Declarer une piece (<code>/api/deposits/</code>) pour obtenir un <code>deposit_code</code>, puis faire securiser l'enveloppe au point relais (<code>/api/deposits/secure-envelope</code>).</li>
-          <li><strong>Recherche &amp; reclamation :</strong> Rechercher une piece avec la date de naissance (<code>/api/claims/search</code>), creer une reclamation (<code>/api/claims/</code>), puis valider les 4 derniers chiffres du NIN (<code>/api/claims/{claim_id}/verify-nin</code>).</li>
-          <li><strong>Paiement &amp; remise :</strong> Soumettre la reference Wave/Orange Money (<code>/api/payments/submit</code>), faire valider par la finance (<code>/api/payments/{payment_id}/verify</code>), puis finaliser la remise physique au guichet (<code>/api/relays/handovers/complete</code>).</li>
+          <li><strong>Compte et session :</strong> Demander un OTP (<code>/api/auth/otp/request</code>), verifier le code (<code>/api/auth/otp/verify</code>), renouveler via <code>/api/auth/refresh</code>, fermer la session via <code>/api/auth/logout</code>, et lire/modifier le profil sur <code>/api/me</code>.</li>
+          <li><strong>Relais et candidatures :</strong> Consulter les relais (<code>/api/relays</code>, <code>/api/relays/{relay_id}</code>, <code>/api/relay/me</code>), soumettre/modifier/renvoyer une candidature (<code>/api/relay-applications</code>, <code>/api/relay-applications/me</code>, <code>/api/relay-applications/me/submit</code>), et suivre l'inventaire ou le wallet du relais (<code>/api/relay/me/inventory</code>, <code>/api/relay/me/wallet</code>, <code>/api/relay/me/transactions</code>).</li>
+          <li><strong>Depot trouveur :</strong> Declarer une piece (<code>/api/deposits</code> ou <code>/api/found-reports</code>) pour obtenir un <code>deposit_code</code>, consulter ses pieces (<code>/api/me/pieces</code>), puis faire securiser l'enveloppe au point relais (<code>/api/deposits/secure-envelope</code> ou <code>/api/relay/deposits/lookup</code> + <code>/api/relay/deposits/{deposit_id}/receive</code>).</li>
+          <li><strong>Recherche, reclamation et Pass :</strong> Rechercher une piece avec la date de naissance (<code>/api/claims/search</code>), creer une reclamation (<code>/api/claims</code>), consulter ses demandes (<code>/api/me/claims</code>), valider les 4 derniers chiffres du NIN (<code>/api/claims/{claim_id}/verify-nin</code>), joindre un justificatif (<code>/api/claims/{claim_id}/proofs</code>), suivre l'etat (<code>/api/claims/{claim_id}/status</code>) et recuperer le Pass (<code>/api/claims/{claim_id}/pass</code>).</li>
+          <li><strong>Paiements, wallet, retraits et remise :</strong> Soumettre la reference Wave/Orange Money (<code>/api/payments/submit</code> ou <code>/api/claims/{claim_id}/payments</code>), faire valider par la finance (<code>/api/payments/{payment_id}/verify</code> ou <code>/api/admin/payments/{payment_id}/decision</code>), finaliser la remise physique (<code>/api/relays/handovers/complete</code> ou <code>/api/relay/deposits/{deposit_id}/handover</code>), et consulter le wallet/retraits/recompenses (<code>/api/me/wallet</code>, <code>/api/me/transactions</code>, <code>/api/me/withdrawals</code>, <code>/api/me/rewards</code>).</li>
+          <li><strong>Televersements prives :</strong> Obtenir une autorisation temporaire (<code>/api/uploads/presign</code>), envoyer le fichier (<code>PUT /api/uploads/{upload_id}/file</code>), puis confirmer et rattacher (<code>/api/uploads/{upload_id}/complete</code>).</li>
         </ul>
       </section>
 
       <section id="rules" class="card">
-        <h2>Regles metier importantes pour l'interface</h2>
+        <h2>Regles metier et codes d'erreur</h2>
         <ul>
-          <li><strong>Recherche avec date de naissance :</strong> La date de naissance est exigee des la recherche pour departager les homonymes. Si plusieurs dossiers correspondent (<code>result: "several"</code>), afficher le message invitant l'utilisateur a preciser sans exposer d'autres fiches.</li>
+          <li><strong>Source de verite serveur :</strong> Le backend calcule et valide les montants, soldes, statuts, recompenses et roles. Le frontend ne doit pas recalculer localement les soldes definitifs.</li>
+          <li><strong>Recherche avec date de naissance :</strong> La date de naissance est exigee des la recherche pour departager les homonymes (<code>none</code>, <code>one</code>, <code>several</code>).</li>
           <li><strong>Verrou NIN (3 tentatives max) :</strong> Apres 3 echecs sur <code>/verify-nin</code>, la reclamation est verrouillee et marquee pour revue manuelle.</li>
-          <li><strong>Repartition financiere :</strong> Le paiement va d'abord en sequestre (<code>escrow</code>). La ventilation en pourcentages (40% trouveur, 20% relais, 40% plateforme, avec arrondi entier en FCFA) et l'attribution de la prime ou des Points Teranga (si <code>don</code>) interviennent au retrait.</li>
-          <li><strong>Remboursements &amp; purge :</strong> Les remboursements passent par validation et les purges/anonymisations par defaut a 14 jours ne touchent pas les dossiers lies a un incident ouvert.</li>
+          <li><strong>Repartition financiere :</strong> Le paiement valide va d'abord en sequestre (<code>escrow</code>). Lors de la remise, la ventilation en pourcentages (40% trouveur, 20% relais, 40% plateforme, arrondi entier en FCFA) et l'attribution de la prime ou des Points Teranga (si <code>don</code>) sont enregistrees.</li>
+          <li><strong>Remboursements et purge :</strong> Les remboursements passent par validation et la purge/anonymisation par defaut a 14 jours ne touche pas les dossiers lies a un incident ouvert.</li>
         </ul>
+
+        <h3>Codes HTTP indicatifs</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Signification</th>
+              <th>Utilisation typique</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>401</code></td><td>Non authentifie</td><td>Jeton absent, invalide, expire ou session revoquee.</td></tr>
+            <tr><td><code>403</code></td><td>Acces interdit</td><td>Role insuffisant, mauvais point relais ou auto-reclamation.</td></tr>
+            <tr><td><code>404</code></td><td>Ressource introuvable</td><td>Identifiant inexistant ou non accessible a l'utilisateur.</td></tr>
+            <tr><td><code>409</code></td><td>Conflit / transition invalide</td><td>Doublon, doublon actif, enveloppe deja utilisee ou etape non prete.</td></tr>
+            <tr><td><code>422</code></td><td>Donnees invalides</td><td>Format incorrect, motif manquant ou type/taille de fichier non autorise.</td></tr>
+          </tbody>
+        </table>
       </section>
 
       <section id="endpoints" class="card">
         <h2>Catalogue des endpoints</h2>
         <div class="toolbar">
-          <input id="searchInput" type="search" placeholder="Filtrer par chemin, role ou action (ex: claim, payment, nin, relay)..." />
+          <input id="searchInput" type="search" placeholder="Filtrer par chemin, role ou action (ex: claim, payment, nin, relay, upload, me)..." />
           <button class="filter-btn active" data-group="ALL">Tout</button>
-          <button class="filter-btn" data-group="AUTH">Auth</button>
-          <button class="filter-btn" data-group="RELAYS">Relais</button>
+          <button class="filter-btn" data-group="AUTH">Auth &amp; Compte</button>
+          <button class="filter-btn" data-group="RELAYS">Relais &amp; Candidatures</button>
           <button class="filter-btn" data-group="DEPOSITS">Depots</button>
-          <button class="filter-btn" data-group="CLAIMS">Reclamations</button>
-          <button class="filter-btn" data-group="PAYMENTS">Paiements</button>
+          <button class="filter-btn" data-group="CLAIMS">Reclamations &amp; Pass</button>
+          <button class="filter-btn" data-group="PAYMENTS">Paiements &amp; Wallet</button>
+          <button class="filter-btn" data-group="UPLOADS">Uploads</button>
           <button class="filter-btn" data-group="ADMIN">Admin</button>
         </div>
 
@@ -290,6 +332,7 @@
 
   <script>
     const ENDPOINTS = [
+      // AUTH & COMPTE
       {
         group: "AUTH",
         method: "POST",
@@ -297,17 +340,55 @@
         auth: "Public",
         desc: "Demande un code OTP par SMS ou WhatsApp pour un numero au format E.164.",
         body: { phone_e164: "+221770000005", channel: "sms" },
-        response: { status: "sent", expires_in_seconds: 300 }
+        response: { challenge_id: "<uuid>", phone_e164: "+221770000005", channel: "sms", expires_at: "2026-12-07T18:24:00Z", message: "Code OTP genere" }
       },
       {
         group: "AUTH",
         method: "POST",
         path: "/api/auth/otp/verify",
         auth: "Public",
-        desc: "Verifie le code OTP et retourne la paire de jetons d'authentification.",
-        body: { phone_e164: "+221770000005", code: "123456" },
-        response: { access_token: "<jwt>", refresh_token: "<token>", token_type: "bearer" }
+        desc: "Verifie le code OTP, active le compte citoyen et emet la paire de jetons.",
+        body: { challenge_id: "<uuid>", phone_e164: "+221770000005", code: "123456" },
+        response: { access_token: "<jwt>", refresh_token: "<token>", expires_in_minutes: 60 }
       },
+      {
+        group: "AUTH",
+        method: "POST",
+        path: "/api/auth/refresh",
+        auth: "Session refresh active",
+        desc: "Renouvelle le jeton d'acces a partir d'une session active.",
+        body: { refresh_token: "<token>" },
+        response: { access_token: "<jwt>", refresh_token: "<new_token>", expires_in_minutes: 60 }
+      },
+      {
+        group: "AUTH",
+        method: "POST",
+        path: "/api/auth/logout",
+        auth: "Utilisateur connecte",
+        desc: "Revoque la session associee au jeton de rafraichissement de l'utilisateur connecte.",
+        body: { refresh_token: "<token>" },
+        response: { status: "logged_out", revoked_at: "2026-12-07T18:19:00Z" }
+      },
+      {
+        group: "AUTH",
+        method: "GET",
+        path: "/api/auth/me (et /api/me)",
+        auth: "Utilisateur connecte",
+        desc: "Retourne le profil et les roles de l'utilisateur connecte.",
+        body: null,
+        response: { id: "<uuid>", phone_e164: "+221770000005", first_name: "Cheikh", last_name: "Diop", locale: "fr", roles: ["citizen"] }
+      },
+      {
+        group: "AUTH",
+        method: "PATCH",
+        path: "/api/auth/me (et /api/me)",
+        auth: "Utilisateur connecte",
+        desc: "Modifie les informations de profil autorisees (first_name, last_name, locale).",
+        body: { first_name: "Cheikh", last_name: "Diop", locale: "fr" },
+        response: { id: "<uuid>", first_name: "Cheikh", last_name: "Diop", locale: "fr", roles: ["citizen"] }
+      },
+
+      // RELAIS & CANDIDATURES
       {
         group: "RELAYS",
         method: "GET",
@@ -319,17 +400,90 @@
       },
       {
         group: "RELAYS",
-        method: "POST",
-        path: "/api/relays",
+        method: "GET",
+        path: "/api/relays/{relay_id}",
+        auth: "Public",
+        desc: "Retourne la fiche publique d'un point relais.",
+        body: null,
+        response: { id: "<uuid>", name: "Relais GISNA Plateau", address: "Avenue Georges Pompidou, Dakar", status: "actif" }
+      },
+      {
+        group: "RELAYS",
+        method: "GET",
+        path: "/api/relays/me (et /api/relay/me)",
         auth: "Utilisateur connecte",
-        desc: "Soumet une demande d'ouverture de point relais (statut initial en_validation).",
+        desc: "Retourne le point relais associe au responsable connecte.",
+        body: null,
+        response: { id: "<uuid>", name: "Relais GISNA Plateau", status: "actif" }
+      },
+      {
+        group: "RELAYS",
+        method: "GET",
+        path: "/api/relays/me/inventory (et /api/relay/me/inventory)",
+        auth: "Utilisateur connecte",
+        desc: "Retourne les enveloppes et pieces stockees dans le relais du responsable connecte.",
+        body: null,
+        response: { relay_id: "<uuid>", relay_name: "Relais GISNA Plateau", envelopes: [], reports: [] }
+      },
+      {
+        group: "RELAYS",
+        method: "GET",
+        path: "/api/relays/me/wallet (et /api/relay/me/wallet)",
+        auth: "Utilisateur connecte",
+        desc: "Charge le solde du Wallet du point relais.",
+        body: null,
+        response: { relay_id: "<uuid>", balance_xof: 500, currency: "XOF" }
+      },
+      {
+        group: "RELAYS",
+        method: "GET",
+        path: "/api/relays/me/transactions (et /api/relay/me/transactions)",
+        auth: "Utilisateur connecte",
+        desc: "Retourne l'historique des transactions du Wallet du point relais.",
+        body: null,
+        response: [{ entry_id: "<uuid>", kind: "escrow_split", amount_xof: 500 }]
+      },
+      {
+        group: "RELAYS",
+        method: "POST",
+        path: "/api/relays/applications (et /api/relay-applications)",
+        auth: "Utilisateur connecte",
+        desc: "Cree et soumet une candidature d'ouverture de point relais avec pieces jointes eventuelles.",
         body: {
           name: "Relais Almadies",
           zone_id: "<uuid>",
           address: "Route des Almadies, Dakar",
           longitude: -17.508,
-          latitude: 14.745
+          latitude: 14.745,
+          file_keys: ["relay_application/<user_id>/<upload_id>.jpg"]
         },
+        response: { id: "<uuid>", status: "en_validation" }
+      },
+      {
+        group: "RELAYS",
+        method: "GET",
+        path: "/api/relays/applications/me (et /api/relay-applications/me)",
+        auth: "Utilisateur connecte",
+        desc: "Retrouve la candidature du responsable connecte et son statut.",
+        body: null,
+        response: { id: "<uuid>", name: "Relais Almadies", status: "en_validation" }
+      },
+      {
+        group: "RELAYS",
+        method: "PATCH",
+        path: "/api/relays/applications/me (et /api/relay-applications/me)",
+        auth: "Utilisateur connecte",
+        desc: "Modifie une candidature non active avant nouvel envoi.",
+        body: { address: "Nouvelle adresse Dakar", file_keys: [] },
+        response: { id: "<uuid>", status: "en_validation" }
+      },
+      {
+        group: "RELAYS",
+        method: "POST",
+        path: "/api/relays/applications/me/submit (et /api/relay-applications/me/submit)",
+        auth: "Utilisateur connecte",
+        desc: "Renvoie une candidature modifiee pour examen administrateur.",
+        body: null,
         response: { id: "<uuid>", status: "en_validation" }
       },
       {
@@ -352,9 +506,20 @@
         }
       },
       {
+        group: "RELAYS",
+        method: "POST",
+        path: "/api/relay/deposits/{deposit_id}/handover",
+        auth: "relay_manager ou admin_support",
+        desc: "Enregistre la remise physique a partir de l'identifiant du depot.",
+        body: { claim_id: "<uuid>", face_check: "ok", notes: "Remis au titulaire" },
+        response: { handover_id: "<uuid>", reward_type: "prime", points_awarded: 0 }
+      },
+
+      // DEPOTS
+      {
         group: "DEPOSITS",
         method: "POST",
-        path: "/api/deposits/",
+        path: "/api/deposits (et /api/found-reports)",
         auth: "Utilisateur connecte",
         desc: "Declare une piece retrouvee, genere un deposit_code et passe le dossier en en_attente_depot.",
         body: {
@@ -370,6 +535,42 @@
       },
       {
         group: "DEPOSITS",
+        method: "GET",
+        path: "/api/deposits/{report_id} (et /api/found-reports/{report_id})",
+        auth: "Trouveur ou staff/admin",
+        desc: "Consulte le statut d'une declaration de piece trouvee.",
+        body: null,
+        response: { id: "<uuid>", deposit_code: "DEP-SEED01", status: "securise" }
+      },
+      {
+        group: "DEPOSITS",
+        method: "GET",
+        path: "/api/deposits/me/pieces (et /api/me/pieces)",
+        auth: "Utilisateur connecte",
+        desc: "Charge les declarations de pieces trouvees et les demandes du citoyen connecte.",
+        body: null,
+        response: { found_reports: [], claims: [] }
+      },
+      {
+        group: "DEPOSITS",
+        method: "POST",
+        path: "/api/deposits/relay/deposits/lookup (et /api/relay/deposits/lookup)",
+        auth: "relay_manager ou admin_support",
+        desc: "Recherche un depot a partir du deposit_code ou du numero d'enveloppe.",
+        body: { deposit_code: "DEP-SEED01" },
+        response: { id: "<uuid>", deposit_code: "DEP-SEED01", status: "securise" }
+      },
+      {
+        group: "DEPOSITS",
+        method: "POST",
+        path: "/api/deposits/relay/deposits/{deposit_id}/receive (et /api/relay/deposits/{deposit_id}/receive)",
+        auth: "relay_manager ou admin_support",
+        desc: "Confirme la reception physique d'un depot en attente et le stocke sous enveloppe.",
+        body: { envelope_number: "ENV-002", seal_photo_key: "envelopes/env-002.jpg" },
+        response: { envelope_id: "<uuid>", envelope_number: "ENV-002", found_report_status: "securise" }
+      },
+      {
+        group: "DEPOSITS",
         method: "POST",
         path: "/api/deposits/secure-envelope",
         auth: "relay_manager ou admin_support",
@@ -381,6 +582,8 @@
         },
         response: { found_report_id: "<uuid>", envelope_number: "ENV-001", status: "securise" }
       },
+
+      // RECLAMATIONS & PASS
       {
         group: "CLAIMS",
         method: "POST",
@@ -393,16 +596,43 @@
           last_name: "Diop",
           birth_date: "1996-05-14"
         },
-        response: { lost_search_id: "<uuid>", result: "one", matches: [] }
+        response: { search_id: "<uuid>", result: "one", match: { found_report_id: "<uuid>" } }
+      },
+      {
+        group: "CLAIMS",
+        method: "GET",
+        path: "/api/claims/me (et /api/me/claims)",
+        auth: "Utilisateur connecte",
+        desc: "Retrouve les demandes de recuperation du proprietaire connecte.",
+        body: null,
+        response: [{ id: "<uuid>", found_report_id: "<uuid>", status: "cree" }]
       },
       {
         group: "CLAIMS",
         method: "POST",
-        path: "/api/claims/",
+        path: "/api/claims",
         auth: "Utilisateur connecte",
-        desc: "Cree une reclamation (statut cree) en bloquant l'auto-reclamation et les doublons actifs.",
+        desc: "Cree une reclamation sur une piece correspondante (bloque auto-reclamation et doublons actifs).",
         body: { lost_search_id: "<uuid>", found_report_id: "<uuid>" },
         response: { id: "<uuid>", status: "cree", nin_attempts: 0 }
+      },
+      {
+        group: "CLAIMS",
+        method: "GET",
+        path: "/api/claims/{claim_id}",
+        auth: "Utilisateur connecte (demandeur)",
+        desc: "Consulte l'etat d'une demande de recuperation.",
+        body: null,
+        response: { id: "<uuid>", status: "pass_emis", nin_attempts: 0 }
+      },
+      {
+        group: "CLAIMS",
+        method: "GET",
+        path: "/api/claims/{claim_id}/status",
+        auth: "Utilisateur connecte (demandeur)",
+        desc: "Retourne les statuts consolides du paiement, des justificatifs, de la securisation et du Pass.",
+        body: null,
+        response: { claim_id: "<uuid>", claim_status: "pass_emis", deposit_secured: true, pass_available: true }
       },
       {
         group: "CLAIMS",
@@ -414,11 +644,31 @@
         response: { id: "<uuid>", status: "verrous_valides", nin_attempts: 0 }
       },
       {
+        group: "CLAIMS",
+        method: "POST",
+        path: "/api/claims/{claim_id}/proofs",
+        auth: "Utilisateur connecte (demandeur)",
+        desc: "Transmet un justificatif associe a la reclamation.",
+        body: { type: "declaration_perte", file_key: "claim_proof/<user_id>/<upload_id>.pdf" },
+        response: { id: "<uuid>", claim_id: "<uuid>", type: "declaration_perte", status: "pending" }
+      },
+      {
+        group: "CLAIMS",
+        method: "GET",
+        path: "/api/claims/{claim_id}/pass",
+        auth: "Utilisateur connecte (demandeur)",
+        desc: "Delivre le Pass et le payload QR lorsque depot, paiement et justificatifs sont valides.",
+        body: null,
+        response: { claim_id: "<uuid>", pass_code: "PASS-1A2B3C4D", qr_payload: "GISNA:PASS:<uuid>:PASS-1A2B3C4D", status: "pass_emis" }
+      },
+
+      // PAIEMENTS & WALLET
+      {
         group: "PAYMENTS",
         method: "POST",
-        path: "/api/payments/submit",
+        path: "/api/payments/submit (et /api/claims/{claim_id}/payments)",
         auth: "Utilisateur connecte",
-        desc: "Enregistre la reference de paiement Wave ou Orange Money en attente de verification.",
+        desc: "Enregistre une tentative ou reference de paiement Wave ou Orange Money en attente de verification.",
         body: {
           claim_id: "<uuid>",
           amount_xof: 2500,
@@ -430,9 +680,9 @@
       {
         group: "PAYMENTS",
         method: "POST",
-        path: "/api/payments/{payment_id}/verify",
+        path: "/api/payments/{payment_id}/verify (et /api/admin/payments/{payment_id}/decision)",
         auth: "admin_finance",
-        desc: "Valide ou rejette un paiement et credite le compte sequestre en cas de validation.",
+        desc: "Approuve ou rejette un paiement et credite le compte sequestre en cas de validation.",
         body: { approved: true },
         response: { id: "<uuid>", status: "valide" }
       },
@@ -441,18 +691,166 @@
         method: "POST",
         path: "/api/payments/refunds/request",
         auth: "admin_finance ou admin_support",
-        desc: "Enregistre une demande de remboursement soumise a validation et inverse l'ecriture sequestre.",
+        desc: "Enregistre un remboursement soumis a validation et passe l'ecriture inverse du sequestre.",
         body: { payment_id: "<uuid>", reason: "Pass expire", fee_borne_xof: 0 },
         response: { id: "<uuid>", status: "rembourse" }
       },
       {
         group: "PAYMENTS",
         method: "GET",
-        path: "/api/payments/wallet",
+        path: "/api/payments/wallet (et /api/me/wallet)",
         auth: "Utilisateur connecte",
-        desc: "Retourne le solde interne XOF calcule depuis le ledger et les Points Teranga.",
+        desc: "Retourne le solde interne XOF calcule depuis le ledger et le solde de Points Teranga.",
         body: null,
         response: { balance_xof: 1000, points_balance: 0, currency: "XOF" }
+      },
+      {
+        group: "PAYMENTS",
+        method: "GET",
+        path: "/api/payments/me/transactions (et /api/me/transactions)",
+        auth: "Utilisateur connecte",
+        desc: "Retourne l'historique des transactions du citoyen connecte.",
+        body: null,
+        response: [{ entry_id: "<uuid>", kind: "escrow_split", amount_xof: 1000 }]
+      },
+      {
+        group: "PAYMENTS",
+        method: "POST",
+        path: "/api/payments/me/withdrawals (et /api/me/withdrawals)",
+        auth: "Utilisateur connecte",
+        desc: "Cree une demande de retrait vers Wave ou Orange Money.",
+        body: { amount_xof: 1000, provider: "wave", destination_phone: "+221770000004" },
+        response: { payout_item_id: "<uuid>", amount_xof: 1000, provider: "wave", status: "a_payer" }
+      },
+      {
+        group: "PAYMENTS",
+        method: "GET",
+        path: "/api/payments/me/rewards (et /api/me/rewards)",
+        auth: "Utilisateur connecte",
+        desc: "Retourne les Points Teranga, le niveau citoyen et l'historique associe.",
+        body: null,
+        response: { user_id: "<uuid>", points_balance: 100, level: "Contributeur", history: [] }
+      },
+
+      // UPLOADS
+      {
+        group: "UPLOADS",
+        method: "POST",
+        path: "/api/uploads/presign",
+        auth: "Utilisateur connecte",
+        desc: "Genere une autorisation temporaire d'envoi vers le stockage prive.",
+        body: { filename: "justificatif.pdf", content_type: "application/pdf", size_bytes: 245000, purpose: "claim_proof" },
+        response: { upload_id: "<uuid>", object_key: "claim_proof/<user_id>/<uuid>.pdf", upload_url: "/api/uploads/<uuid>/file", max_size_bytes: 5242880 }
+      },
+      {
+        group: "UPLOADS",
+        method: "PUT",
+        path: "/api/uploads/{upload_id}/file",
+        auth: "Utilisateur connecte",
+        desc: "Televerse le fichier binaire en stockage prive apres presign.",
+        body: null,
+        response: { upload_id: "<uuid>", object_key: "claim_proof/<user_id>/<uuid>.pdf", status: "uploaded" }
+      },
+      {
+        group: "UPLOADS",
+        method: "POST",
+        path: "/api/uploads/{upload_id}/complete",
+        auth: "Utilisateur connecte",
+        desc: "Confirme la fin du televersement et rattache eventuellement la cle a une entite.",
+        body: { target_type: "claim_proof", target_id: "<uuid>" },
+        response: { upload_id: "<uuid>", object_key: "claim_proof/<user_id>/<uuid>.pdf", status: "completed" }
+      },
+
+      // ADMIN
+      {
+        group: "ADMIN",
+        method: "GET",
+        path: "/api/admin/dashboard/summary",
+        auth: "admin_support, admin_finance ou admin_viewer",
+        desc: "Charge les compteurs et indicateurs en temps reel du tableau de bord administrateur.",
+        body: null,
+        response: { users_total: 5, relays_active: 1, payments_pending: 0, proofs_pending: 0, payouts_pending: 0, incidents_open: 0 }
+      },
+      {
+        group: "ADMIN",
+        method: "GET",
+        path: "/api/admin/relays",
+        auth: "admin_support, admin_finance ou admin_viewer",
+        desc: "Charge la liste des points relais et leurs statuts (filtrable par status, limit, offset).",
+        body: null,
+        response: [{ id: "<uuid>", name: "Relais GISNA Plateau", status: "actif" }]
+      },
+      {
+        group: "ADMIN",
+        method: "GET",
+        path: "/api/admin/relay-applications",
+        auth: "admin_support ou admin_viewer",
+        desc: "Charge les candidatures de points relais (ex. ?status=pending).",
+        body: null,
+        response: [{ application_id: "<uuid>", name: "Relais Almadies", status: "en_validation" }]
+      },
+      {
+        group: "ADMIN",
+        method: "GET",
+        path: "/api/admin/relay-applications/{application_id}",
+        auth: "admin_support ou admin_viewer",
+        desc: "Consulte les details et les documents associes a une candidature.",
+        body: null,
+        response: { application_id: "<uuid>", name: "Relais Almadies", documents: [] }
+      },
+      {
+        group: "ADMIN",
+        method: "POST",
+        path: "/api/admin/relay-applications/{application_id}/decision",
+        auth: "admin_support",
+        desc: "Approuve ou refuse une candidature de point relais (motif requis en cas de refus).",
+        body: { approved: true, reason: "Dossier conforme" },
+        response: { application_id: "<uuid>", status: "actif" }
+      },
+      {
+        group: "ADMIN",
+        method: "GET",
+        path: "/api/admin/payments",
+        auth: "admin_finance ou admin_viewer",
+        desc: "Charge les paiements selon leur statut (ex. ?status=pending).",
+        body: null,
+        response: [{ id: "<uuid>", amount_xof: 2500, provider: "wave", status: "en_verification" }]
+      },
+      {
+        group: "ADMIN",
+        method: "GET",
+        path: "/api/admin/proofs",
+        auth: "admin_support, admin_finance ou admin_viewer",
+        desc: "Charge les justificatifs de reclamation selon leur statut (ex. ?status=pending).",
+        body: null,
+        response: [{ id: "<uuid>", claim_id: "<uuid>", type: "declaration_perte", status: "pending" }]
+      },
+      {
+        group: "ADMIN",
+        method: "POST",
+        path: "/api/admin/proofs/{proof_id}/decision",
+        auth: "admin_support ou admin_finance",
+        desc: "Approuve ou refuse un justificatif de reclamation.",
+        body: { approved: true, reason: "Justificatif valide" },
+        response: { proof_id: "<uuid>", status: "ok" }
+      },
+      {
+        group: "ADMIN",
+        method: "GET",
+        path: "/api/admin/payouts",
+        auth: "admin_finance ou admin_viewer",
+        desc: "Liste les versements / retraits en attente ou traites.",
+        body: null,
+        response: [{ payout_id: "<uuid>", amount_xof: 1000, provider: "wave", status: "a_payer" }]
+      },
+      {
+        group: "ADMIN",
+        method: "POST",
+        path: "/api/admin/payouts/{payout_id}/mark-paid",
+        auth: "admin_finance",
+        desc: "Marque un versement comme effectue.",
+        body: { provider_ref: "WV-OUT-12345" },
+        response: { payout_id: "<uuid>", status: "paye", paid_at: "2026-12-07T18:19:00Z" }
       },
       {
         group: "ADMIN",

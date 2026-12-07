@@ -1,21 +1,37 @@
 from datetime import datetime, timedelta, timezone
-
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import and_, select
-from sqlalchemy.orm import Session
-
 import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
+from sqlalchemy import and_, desc, func, select
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.enums import IncidentStatus, RoleCode, ScopeType
+from app.models.enums import (
+    ClaimStatus,
+    FoundReportStatus,
+    IncidentStatus,
+    PaymentStatus,
+    PayoutItemStatus,
+    ProofReviewStatus,
+    RelayStatus,
+    RoleCode,
+    ScopeType,
+)
 from app.models.models import (
+    AuditLog,
+    Claim,
     ClaimProof,
     FoundReport,
     Incident,
+    Payment,
     PaymentProof,
+    PayoutItem,
+    RelayAgreement,
     RelayPoint,
     Role,
+    StatusEvent,
     User,
     UserRole,
 )
@@ -31,8 +47,462 @@ from deps import get_current_user, require_roles
 router = APIRouter()
 
 
+class AdminDecisionIn(BaseModel):
+    approved: bool
+    reason: str | None = None
+
+
+class PayoutMarkPaidIn(BaseModel):
+    provider_ref: str | None = None
+
+
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+@router.get("/dashboard/summary", response_model=dict)
+def get_admin_dashboard_summary(
+    _: User = Depends(
+        require_roles(
+            RoleCode.ADMIN_SUPPORT.value,
+            RoleCode.ADMIN_FINANCE.value,
+            RoleCode.ADMIN_VIEWER.value,
+        )
+    ),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Calcule les indicateurs en temps reel du tableau de bord administrateur."""
+    return {
+        "users_total": int(db.scalar(select(func.count()).select_from(User)) or 0),
+        "relays_active": int(
+            db.scalar(
+                select(func.count())
+                .select_from(RelayPoint)
+                .where(RelayPoint.status == RelayStatus.ACTIF.value)
+            )
+            or 0
+        ),
+        "relays_pending": int(
+            db.scalar(
+                select(func.count())
+                .select_from(RelayPoint)
+                .where(RelayPoint.status == RelayStatus.EN_VALIDATION.value)
+            )
+            or 0
+        ),
+        "found_reports_total": int(db.scalar(select(func.count()).select_from(FoundReport)) or 0),
+        "found_reports_secured": int(
+            db.scalar(
+                select(func.count())
+                .select_from(FoundReport)
+                .where(FoundReport.status == FoundReportStatus.SECURISE.value)
+            )
+            or 0
+        ),
+        "claims_total": int(db.scalar(select(func.count()).select_from(Claim)) or 0),
+        "claims_completed": int(
+            db.scalar(
+                select(func.count())
+                .select_from(Claim)
+                .where(Claim.status == ClaimStatus.RETIREE.value)
+            )
+            or 0
+        ),
+        "payments_pending": int(
+            db.scalar(
+                select(func.count())
+                .select_from(Payment)
+                .where(Payment.status == PaymentStatus.EN_VERIFICATION.value)
+            )
+            or 0
+        ),
+        "proofs_pending": int(
+            db.scalar(
+                select(func.count())
+                .select_from(ClaimProof)
+                .where(ClaimProof.status == ProofReviewStatus.PENDING.value)
+            )
+            or 0
+        ),
+        "payouts_pending": int(
+            db.scalar(
+                select(func.count())
+                .select_from(PayoutItem)
+                .where(PayoutItem.status == PayoutItemStatus.A_PAYER.value)
+            )
+            or 0
+        ),
+        "incidents_open": int(
+            db.scalar(
+                select(func.count())
+                .select_from(Incident)
+                .where(Incident.status != IncidentStatus.CLOS.value)
+            )
+            or 0
+        ),
+    }
+
+
+@router.get("/relays", response_model=list[dict])
+def list_admin_relays(
+    status_filter: str | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _: User = Depends(
+        require_roles(
+            RoleCode.ADMIN_SUPPORT.value,
+            RoleCode.ADMIN_FINANCE.value,
+            RoleCode.ADMIN_VIEWER.value,
+        )
+    ),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Charge la liste complete des points relais et leurs statuts."""
+    stmt = select(RelayPoint)
+    if status_filter:
+        stmt = stmt.where(RelayPoint.status == status_filter)
+    relays = db.scalars(stmt.order_by(desc(RelayPoint.created_at)).offset(offset).limit(limit)).all()
+    return [
+        {
+            "id": str(r.id),
+            "name": r.name,
+            "zone_id": str(r.zone_id),
+            "address": r.address,
+            "landmark": r.landmark,
+            "status": r.status,
+            "manager_user_id": str(r.manager_user_id),
+            "approved_at": r.approved_at.isoformat() if r.approved_at else None,
+        }
+        for r in relays
+    ]
+
+
+@router.get("/relay-applications", response_model=list[dict])
+def list_relay_applications(
+    status_filter: str | None = Query(default="pending", alias="status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _: User = Depends(require_roles(RoleCode.ADMIN_SUPPORT.value, RoleCode.ADMIN_VIEWER.value)),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Charge les candidatures de points relais (pending = en_validation)."""
+    mapped_status = (
+        RelayStatus.EN_VALIDATION.value if status_filter == "pending" else status_filter
+    )
+    stmt = select(RelayPoint)
+    if mapped_status:
+        stmt = stmt.where(RelayPoint.status == mapped_status)
+    items = db.scalars(stmt.order_by(desc(RelayPoint.created_at)).offset(offset).limit(limit)).all()
+    return [
+        {
+            "application_id": str(r.id),
+            "name": r.name,
+            "zone_id": str(r.zone_id),
+            "address": r.address,
+            "status": r.status,
+            "manager_user_id": str(r.manager_user_id),
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in items
+    ]
+
+
+@router.get("/relay-applications/{application_id}", response_model=dict)
+def get_relay_application_detail(
+    application_id: uuid.UUID,
+    _: User = Depends(require_roles(RoleCode.ADMIN_SUPPORT.value, RoleCode.ADMIN_VIEWER.value)),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Retourne le detail et les pieces jointes d'une candidature de point relais."""
+    relay = db.scalar(select(RelayPoint).where(RelayPoint.id == application_id))
+    if relay is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Candidature introuvable",
+        )
+    agreements = db.scalars(
+        select(RelayAgreement).where(RelayAgreement.relay_id == relay.id)
+    ).all()
+    return {
+        "application_id": str(relay.id),
+        "name": relay.name,
+        "zone_id": str(relay.zone_id),
+        "address": relay.address,
+        "landmark": relay.landmark,
+        "hours": relay.hours,
+        "status": relay.status,
+        "manager_user_id": str(relay.manager_user_id),
+        "documents": [
+            {
+                "id": str(ag.id),
+                "version": ag.version,
+                "file_key": ag.file_key,
+                "signed_at": ag.signed_at.isoformat(),
+            }
+            for ag in agreements
+        ],
+    }
+
+
+@router.post("/relay-applications/{application_id}/decision", response_model=dict)
+def decide_relay_application(
+    application_id: uuid.UUID,
+    payload: AdminDecisionIn,
+    current_user: User = Depends(require_roles(RoleCode.ADMIN_SUPPORT.value)),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Approuve ou refuse une candidature de point relais (motif requis en cas de refus)."""
+    relay = db.scalar(select(RelayPoint).where(RelayPoint.id == application_id))
+    if relay is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Candidature introuvable",
+        )
+
+    if not payload.approved and not (payload.reason and payload.reason.strip()):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Un motif est obligatoire en cas de refus",
+        )
+
+    now = _utc_now()
+    prev_status = relay.status
+    if payload.approved:
+        relay.status = RelayStatus.ACTIF.value
+        relay.approved_by = current_user.id
+        relay.approved_at = now
+
+        manager_role = db.scalar(select(Role).where(Role.code == RoleCode.RELAY_MANAGER.value))
+        if manager_role is None:
+            manager_role = Role(code=RoleCode.RELAY_MANAGER.value, label="Responsable Point Relais")
+            db.add(manager_role)
+            db.flush()
+
+        existing_role = db.scalar(
+            select(UserRole).where(
+                UserRole.user_id == relay.manager_user_id,
+                UserRole.role_id == manager_role.id,
+                UserRole.scope_type == ScopeType.RELAY.value,
+                UserRole.scope_id == relay.id,
+            )
+        )
+        if existing_role is None:
+            db.add(
+                UserRole(
+                    user_id=relay.manager_user_id,
+                    role_id=manager_role.id,
+                    scope_type=ScopeType.RELAY.value,
+                    scope_id=relay.id,
+                    granted_by=current_user.id,
+                    granted_at=now,
+                )
+            )
+    else:
+        relay.status = RelayStatus.FERME.value
+
+    db.add(
+        StatusEvent(
+            entity_type="relay_point",
+            entity_id=relay.id,
+            from_status=prev_status,
+            to_status=relay.status,
+            actor_user_id=current_user.id,
+            reason=payload.reason.strip() if payload.reason else "Candidature approuvee",
+            occurred_at=now,
+        )
+    )
+    db.add(
+        AuditLog(
+            actor_user_id=current_user.id,
+            action="relay_application_decision",
+            entity_type="relay_point",
+            entity_id=relay.id,
+            diff={"from": prev_status, "to": relay.status, "reason": payload.reason},
+            occurred_at=now,
+        )
+    )
+    db.commit()
+    return {"application_id": str(relay.id), "status": relay.status}
+
+
+@router.get("/payments", response_model=list[dict])
+def list_admin_payments(
+    status_filter: str | None = Query(default="pending", alias="status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _: User = Depends(require_roles(RoleCode.ADMIN_FINANCE.value, RoleCode.ADMIN_VIEWER.value)),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Charge les paiements en attente de verification."""
+    mapped_status = (
+        PaymentStatus.EN_VERIFICATION.value if status_filter == "pending" else status_filter
+    )
+    stmt = select(Payment)
+    if mapped_status:
+        stmt = stmt.where(Payment.status == mapped_status)
+    payments = db.scalars(
+        stmt.order_by(desc(Payment.submitted_at)).offset(offset).limit(limit)
+    ).all()
+    return [
+        {
+            "id": str(p.id),
+            "claim_id": str(p.claim_id) if p.claim_id else None,
+            "payer_id": str(p.payer_id),
+            "amount_xof": p.amount_xof,
+            "provider": p.provider,
+            "reference": p.reference,
+            "status": p.status,
+            "submitted_at": p.submitted_at.isoformat(),
+        }
+        for p in payments
+    ]
+
+
+@router.get("/proofs", response_model=list[dict])
+def list_admin_proofs(
+    status_filter: str | None = Query(default="pending", alias="status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _: User = Depends(
+        require_roles(
+            RoleCode.ADMIN_SUPPORT.value,
+            RoleCode.ADMIN_FINANCE.value,
+            RoleCode.ADMIN_VIEWER.value,
+        )
+    ),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Charge les justificatifs de reclamation en attente de verification."""
+    stmt = select(ClaimProof)
+    if status_filter:
+        stmt = stmt.where(ClaimProof.status == status_filter)
+    proofs = db.scalars(stmt.offset(offset).limit(limit)).all()
+    return [
+        {
+            "id": str(pr.id),
+            "claim_id": str(pr.claim_id),
+            "type": pr.type,
+            "file_key": pr.file_key,
+            "status": pr.status,
+        }
+        for pr in proofs
+    ]
+
+
+@router.post("/proofs/{proof_id}/decision", response_model=dict)
+def decide_claim_proof(
+    proof_id: uuid.UUID,
+    payload: AdminDecisionIn,
+    current_user: User = Depends(
+        require_roles(RoleCode.ADMIN_SUPPORT.value, RoleCode.ADMIN_FINANCE.value)
+    ),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Approuve (ok) ou refuse (ko) un justificatif de reclamation."""
+    proof = db.scalar(select(ClaimProof).where(ClaimProof.id == proof_id))
+    if proof is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Justificatif introuvable",
+        )
+    if proof.status != ProofReviewStatus.PENDING.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ce justificatif a deja ete traite",
+        )
+
+    now = _utc_now()
+    proof.status = ProofReviewStatus.OK.value if payload.approved else ProofReviewStatus.KO.value
+    proof.reviewed_by = current_user.id
+    proof.reviewed_at = now
+    proof.purge_at = now + timedelta(days=settings.PURGE_AFTER_DAYS)
+
+    db.add(
+        AuditLog(
+            actor_user_id=current_user.id,
+            action="claim_proof_decision",
+            entity_type="claim_proof",
+            entity_id=proof.id,
+            diff={"status": proof.status, "reason": payload.reason},
+            occurred_at=now,
+        )
+    )
+    db.commit()
+    return {"proof_id": str(proof.id), "status": proof.status}
+
+
+@router.get("/payouts", response_model=list[dict])
+def list_admin_payouts(
+    status_filter: str | None = Query(default="pending", alias="status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _: User = Depends(require_roles(RoleCode.ADMIN_FINANCE.value, RoleCode.ADMIN_VIEWER.value)),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Liste les versements / retraits en attente de traitement."""
+    mapped_status = (
+        PayoutItemStatus.A_PAYER.value if status_filter == "pending" else status_filter
+    )
+    stmt = select(PayoutItem)
+    if mapped_status:
+        stmt = stmt.where(PayoutItem.status == mapped_status)
+    items = db.scalars(stmt.offset(offset).limit(limit)).all()
+    return [
+        {
+            "payout_id": str(it.id),
+            "account_id": str(it.account_id),
+            "amount_xof": it.amount_xof,
+            "provider": it.provider,
+            "status": it.status,
+            "paid_at": it.paid_at.isoformat() if it.paid_at else None,
+            "provider_ref": it.provider_ref,
+        }
+        for it in items
+    ]
+
+
+@router.post("/payouts/{payout_id}/mark-paid", response_model=dict)
+def mark_payout_paid(
+    payout_id: uuid.UUID,
+    payload: PayoutMarkPaidIn,
+    current_user: User = Depends(require_roles(RoleCode.ADMIN_FINANCE.value)),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Marque un versement comme effectue."""
+    item = db.scalar(select(PayoutItem).where(PayoutItem.id == payout_id))
+    if item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Versement introuvable",
+        )
+    if item.status == PayoutItemStatus.PAYE.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ce versement est deja marque comme paye",
+        )
+
+    now = _utc_now()
+    item.status = PayoutItemStatus.PAYE.value
+    item.paid_by = current_user.id
+    item.paid_at = now
+    item.provider_ref = payload.provider_ref.strip() if payload.provider_ref else None
+
+    db.add(
+        AuditLog(
+            actor_user_id=current_user.id,
+            action="payout_marked_paid",
+            entity_type="payout_item",
+            entity_id=item.id,
+            diff={"status": item.status, "provider_ref": item.provider_ref},
+            occurred_at=now,
+        )
+    )
+    db.commit()
+    return {
+        "payout_id": str(item.id),
+        "status": item.status,
+        "paid_at": now.isoformat(),
+    }
 
 
 @router.post("/roles/assign", status_code=status.HTTP_201_CREATED)

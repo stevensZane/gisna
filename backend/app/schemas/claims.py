@@ -54,3 +54,32 @@ class ClaimOut(BaseModel):
 
 class NinVerifyIn(BaseModel):
     nin_last4: str = Field(..., min_length=4, max_length=4, pattern=r"^\d{4}$")
+
+class ClaimStatusOut(BaseModel):
+    claim_id: uuid.UUID
+    claim_status: str
+    payment_status: str | None = None
+    proofs_status: str
+    deposit_secured: bool
+    pass_available: bool
+    pass_expires_at: datetime | None = None
+
+class ClaimProofCreateIn(BaseModel):
+    type: str
+    file_key: str
+
+class ClaimProofOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    claim_id: uuid.UUID
+    type: str
+    file_key: str | None = None
+    status: str
+
+class ClaimPassOut(BaseModel):
+    claim_id: uuid.UUID
+    relay_id: uuid.UUID
+    pass_code: str
+    qr_payload: str
+    expires_at: datetime
+    status: str

@@ -3,7 +3,8 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from geoalchemy2.elements import WKTElement
-from sqlalchemy import desc, select
+from pydantic import BaseModel, Field
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -29,6 +30,7 @@ from app.models.models import (
     LedgerEntry,
     LedgerTransaction,
     PointsLedger,
+    RelayAgreement,
     RelayPoint,
     StatusEvent,
     User,
@@ -39,6 +41,36 @@ from deps import get_current_user, get_user_role_codes, require_roles
 router = APIRouter()
 
 DEFAULT_TERANGA_POINTS_ON_DON = 100
+
+
+class RelayApplicationCreateIn(BaseModel):
+    name: str
+    zone_id: uuid.UUID
+    address: str
+    landmark: str | None = None
+    longitude: float
+    latitude: float
+    hours: dict | None = None
+    file_keys: list[str] = Field(default_factory=list)
+
+
+class RelayApplicationUpdateIn(BaseModel):
+    name: str | None = None
+    zone_id: uuid.UUID | None = None
+    address: str | None = None
+    landmark: str | None = None
+    longitude: float | None = None
+    latitude: float | None = None
+    hours: dict | None = None
+    file_keys: list[str] | None = None
+
+
+class RelayHandoverByDepositIn(BaseModel):
+    claim_id: uuid.UUID
+    pass_code: str | None = None
+    face_check: FaceCheckStatus = FaceCheckStatus.OK
+    proof_photo_key: str | None = None
+    notes: str | None = None
 
 
 def _utc_now() -> datetime:
@@ -75,7 +107,6 @@ def _get_or_create_ledger_account(
 
 
 def _compute_split_xof(amount_xof: int, fee_cfg: FeeConfig | None) -> dict[str, int]:
-    """Ventile amount_xof en pourcentages avec arrondi entier et reste rattache a platform."""
     relay_pct = fee_cfg.relay_share_pct if fee_cfg else 20
     finder_pct = fee_cfg.finder_share_pct if fee_cfg else 40
     platform_pct = fee_cfg.platform_share_pct if fee_cfg else 40
@@ -93,6 +124,19 @@ def _compute_split_xof(amount_xof: int, fee_cfg: FeeConfig | None) -> dict[str, 
     }
 
 
+def _get_manager_relay(db: Session, user_id: uuid.UUID, only_active: bool = False) -> RelayPoint:
+    stmt = select(RelayPoint).where(RelayPoint.manager_user_id == user_id)
+    if only_active:
+        stmt = stmt.where(RelayPoint.status == RelayStatus.ACTIF.value)
+    relay = db.scalar(stmt.order_by(desc(RelayPoint.created_at)))
+    if relay is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Aucun point relais associe a ce compte",
+        )
+    return relay
+
+
 @router.get("", response_model=list[RelayOut])
 def list_relays(
     zone_id: uuid.UUID | None = Query(default=None),
@@ -107,6 +151,275 @@ def list_relays(
         stmt = stmt.where(RelayPoint.status == RelayStatus.ACTIF.value)
     relays = db.scalars(stmt).all()
     return [RelayOut.model_validate(r) for r in relays]
+
+
+@router.get("/me", response_model=RelayOut)
+def get_my_relay(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RelayOut:
+    """Retourne le point relais associe au responsable connecte."""
+    relay = _get_manager_relay(db, current_user.id)
+    return RelayOut.model_validate(relay)
+
+
+@router.get("/me/inventory", response_model=dict)
+def get_my_relay_inventory(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Retourne l'inventaire des enveloppes et pieces stockees dans le relais."""
+    relay = _get_manager_relay(db, current_user.id)
+    envelopes = db.scalars(
+        select(Envelope)
+        .where(Envelope.relay_id == relay.id)
+        .order_by(desc(Envelope.created_at))
+    ).all()
+    reports = db.scalars(
+        select(FoundReport)
+        .where(
+            FoundReport.relay_id == relay.id,
+            FoundReport.status.in_(
+                [
+                    FoundReportStatus.EN_ATTENTE_DEPOT.value,
+                    FoundReportStatus.SECURISE.value,
+                    FoundReportStatus.A_RISQUE.value,
+                    FoundReportStatus.RESERVE.value,
+                ]
+            ),
+        )
+        .order_by(desc(FoundReport.created_at))
+    ).all()
+
+    return {
+        "relay_id": str(relay.id),
+        "relay_name": relay.name,
+        "envelopes": [
+            {
+                "id": str(env.id),
+                "number": env.number,
+                "found_report_id": str(env.found_report_id) if env.found_report_id else None,
+                "status": env.status,
+            }
+            for env in envelopes
+        ],
+        "reports": [
+            {
+                "id": str(rep.id),
+                "deposit_code": rep.deposit_code,
+                "document_type_id": str(rep.document_type_id),
+                "status": rep.status,
+                "secured_at": rep.secured_at.isoformat() if rep.secured_at else None,
+            }
+            for rep in reports
+        ],
+    }
+
+
+@router.get("/me/wallet", response_model=dict)
+def get_my_relay_wallet(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Charge le solde du Wallet du point relais."""
+    relay = _get_manager_relay(db, current_user.id)
+    account = db.scalar(
+        select(LedgerAccount).where(
+            LedgerAccount.owner_type == LedgerOwnerType.RELAY.value,
+            LedgerAccount.owner_id == relay.id,
+            LedgerAccount.kind == "relay_commission",
+        )
+    )
+    balance_xof = 0
+    if account is not None:
+        balance_xof = int(
+            db.scalar(
+                select(func.coalesce(func.sum(LedgerEntry.amount_xof), 0)).where(
+                    LedgerEntry.account_id == account.id
+                )
+            )
+            or 0
+        )
+
+    return {
+        "relay_id": str(relay.id),
+        "balance_xof": balance_xof,
+        "currency": "XOF",
+    }
+
+
+@router.get("/me/transactions", response_model=list[dict])
+def get_my_relay_transactions(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Retourne l'historique des transactions du Wallet du point relais."""
+    relay = _get_manager_relay(db, current_user.id)
+    account = db.scalar(
+        select(LedgerAccount).where(
+            LedgerAccount.owner_type == LedgerOwnerType.RELAY.value,
+            LedgerAccount.owner_id == relay.id,
+            LedgerAccount.kind == "relay_commission",
+        )
+    )
+    if account is None:
+        return []
+
+    rows = db.execute(
+        select(LedgerEntry, LedgerTransaction)
+        .join(LedgerTransaction, LedgerEntry.transaction_id == LedgerTransaction.id)
+        .where(LedgerEntry.account_id == account.id)
+        .order_by(desc(LedgerEntry.occurred_at))
+    ).all()
+
+    return [
+        {
+            "entry_id": str(entry.id),
+            "transaction_id": str(tx.id),
+            "kind": tx.kind,
+            "amount_xof": entry.amount_xof,
+            "ref_type": tx.ref_type,
+            "ref_id": str(tx.ref_id) if tx.ref_id else None,
+            "occurred_at": entry.occurred_at.isoformat(),
+        }
+        for entry, tx in rows
+    ]
+
+
+@router.post("/applications", response_model=RelayOut, status_code=status.HTTP_201_CREATED)
+def create_relay_application(
+    payload: RelayApplicationCreateIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RelayOut:
+    """Cree et soumet une candidature d'ouverture de point relais."""
+    now = _utc_now()
+    point_wkt = WKTElement(f"POINT({payload.longitude} {payload.latitude})", srid=4326)
+    relay = RelayPoint(
+        name=payload.name.strip(),
+        zone_id=payload.zone_id,
+        address=payload.address.strip(),
+        landmark=payload.landmark.strip() if payload.landmark else None,
+        geom=point_wkt,
+        hours=payload.hours,
+        status=RelayStatus.EN_VALIDATION.value,
+        manager_user_id=current_user.id,
+    )
+    db.add(relay)
+    db.flush()
+
+    for idx, fkey in enumerate(payload.file_keys):
+        db.add(
+            RelayAgreement(
+                relay_id=relay.id,
+                version=f"application_doc_{idx + 1}",
+                signed_at=now,
+                file_key=fkey,
+            )
+        )
+
+    db.commit()
+    db.refresh(relay)
+    return RelayOut.model_validate(relay)
+
+
+@router.get("/applications/me", response_model=RelayOut)
+def get_my_relay_application(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RelayOut:
+    """Retourne la candidature de point relais du responsable connecte."""
+    relay = _get_manager_relay(db, current_user.id)
+    return RelayOut.model_validate(relay)
+
+
+@router.patch("/applications/me", response_model=RelayOut)
+def update_my_relay_application(
+    payload: RelayApplicationUpdateIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RelayOut:
+    """Modifie une candidature en attente ou refusee avant nouvel envoi."""
+    relay = _get_manager_relay(db, current_user.id)
+    if relay.status == RelayStatus.ACTIF.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Un relais deja actif ne peut pas etre modifie via candidature",
+        )
+
+    if payload.name is not None:
+        relay.name = payload.name.strip()
+    if payload.zone_id is not None:
+        relay.zone_id = payload.zone_id
+    if payload.address is not None:
+        relay.address = payload.address.strip()
+    if payload.landmark is not None:
+        relay.landmark = payload.landmark.strip()
+    if payload.longitude is not None and payload.latitude is not None:
+        relay.geom = WKTElement(f"POINT({payload.longitude} {payload.latitude})", srid=4326)
+    if payload.hours is not None:
+        relay.hours = payload.hours
+    if payload.file_keys:
+        now = _utc_now()
+        for idx, fkey in enumerate(payload.file_keys):
+            db.add(
+                RelayAgreement(
+                    relay_id=relay.id,
+                    version=f"application_doc_rev_{idx + 1}",
+                    signed_at=now,
+                    file_key=fkey,
+                )
+            )
+
+    db.commit()
+    db.refresh(relay)
+    return RelayOut.model_validate(relay)
+
+
+@router.post("/applications/me/submit", response_model=RelayOut)
+def resubmit_my_relay_application(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RelayOut:
+    """Renvoie une candidature modifiee pour examen administrateur."""
+    relay = _get_manager_relay(db, current_user.id)
+    if relay.status == RelayStatus.ACTIF.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ce relais est deja actif",
+        )
+
+    prev_status = relay.status
+    relay.status = RelayStatus.EN_VALIDATION.value
+    db.add(
+        StatusEvent(
+            entity_type="relay_point",
+            entity_id=relay.id,
+            from_status=prev_status,
+            to_status=RelayStatus.EN_VALIDATION.value,
+            actor_user_id=current_user.id,
+            reason="Candidature renvoyee pour examen",
+            occurred_at=_utc_now(),
+        )
+    )
+    db.commit()
+    db.refresh(relay)
+    return RelayOut.model_validate(relay)
+
+
+@router.get("/{relay_id}", response_model=RelayOut)
+def get_relay_detail(
+    relay_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> RelayOut:
+    """Retourne la fiche publique d'un point relais."""
+    relay = db.scalar(select(RelayPoint).where(RelayPoint.id == relay_id))
+    if relay is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Point relais introuvable",
+        )
+    return RelayOut.model_validate(relay)
 
 
 @router.post("", response_model=RelayOut, status_code=status.HTTP_201_CREATED)
@@ -133,22 +446,14 @@ def create_relay_request(
     return RelayOut.model_validate(relay)
 
 
-@router.post("/handovers/complete", response_model=HandoverOut)
-def complete_handover(
-    payload: HandoverCompleteIn,
-    current_user: User = Depends(
-        require_roles(RoleCode.RELAY_MANAGER.value, RoleCode.ADMIN_SUPPORT.value)
-    ),
-    db: Session = Depends(get_db),
+def _execute_handover(
+    db: Session,
+    claim: Claim,
+    current_user: User,
+    face_check: FaceCheckStatus | str,
+    proof_photo_key: str | None,
+    notes: str | None,
 ) -> HandoverOut:
-    """Valide la remise physique au guichet, ventile le sequestre et attribue la recompense."""
-    claim = db.scalar(select(Claim).where(Claim.id == payload.claim_id))
-    if claim is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Reclamation introuvable",
-        )
-
     if claim.status not in (
         ClaimStatus.PAIEMENT_VERIFIE.value,
         ClaimStatus.PASS_EMIS.value,
@@ -198,9 +503,7 @@ def complete_handover(
         )
 
     face_value = (
-        payload.face_check.value
-        if isinstance(payload.face_check, FaceCheckStatus)
-        else payload.face_check
+        face_check.value if isinstance(face_check, FaceCheckStatus) else face_check
     )
     if face_value != FaceCheckStatus.OK.value:
         raise HTTPException(
@@ -208,7 +511,6 @@ def complete_handover(
             detail="Controle visuel non concluant : remise refusee",
         )
 
-    # Recherche du montant total en sequestre sur la transaction d'entree liee a la reclamation
     escrow_account = _get_or_create_ledger_account(
         db, LedgerOwnerType.ESCROW, None, "escrow_main"
     )
@@ -234,7 +536,6 @@ def complete_handover(
     points_awarded = 0
 
     if is_donation:
-        # Choix 'don' : la part prevue pour le trouveur reste sur le compte platform
         platform_credit_xof = split["platform"] + split["finder"]
         finder_credit_xof = 0
         points_awarded = DEFAULT_TERANGA_POINTS_ON_DON
@@ -302,8 +603,8 @@ def complete_handover(
         relay_id=relay.id,
         handed_by_user_id=current_user.id,
         face_check=face_value,
-        proof_photo_key=payload.proof_photo_key,
-        notes=payload.notes,
+        proof_photo_key=proof_photo_key,
+        notes=notes,
         handed_at=now,
     )
     db.add(handover)
@@ -374,4 +675,60 @@ def complete_handover(
         },
         reward_type="don" if is_donation else "prime",
         points_awarded=points_awarded,
+    )
+
+
+@router.post("/handovers/complete", response_model=HandoverOut)
+def complete_handover(
+    payload: HandoverCompleteIn,
+    current_user: User = Depends(
+        require_roles(RoleCode.RELAY_MANAGER.value, RoleCode.ADMIN_SUPPORT.value)
+    ),
+    db: Session = Depends(get_db),
+) -> HandoverOut:
+    """Valide la remise physique au guichet, ventile le sequestre et attribue la recompense."""
+    claim = db.scalar(select(Claim).where(Claim.id == payload.claim_id))
+    if claim is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Reclamation introuvable",
+        )
+    return _execute_handover(
+        db=db,
+        claim=claim,
+        current_user=current_user,
+        face_check=payload.face_check,
+        proof_photo_key=payload.proof_photo_key,
+        notes=payload.notes,
+    )
+
+
+@router.post("/deposits/{deposit_id}/handover", response_model=HandoverOut)
+def complete_handover_by_deposit(
+    deposit_id: uuid.UUID,
+    payload: RelayHandoverByDepositIn,
+    current_user: User = Depends(
+        require_roles(RoleCode.RELAY_MANAGER.value, RoleCode.ADMIN_SUPPORT.value)
+    ),
+    db: Session = Depends(get_db),
+) -> HandoverOut:
+    """Enregistre la remise physique a partir de l'identifiant du depot."""
+    claim = db.scalar(
+        select(Claim).where(
+            Claim.id == payload.claim_id,
+            Claim.found_report_id == deposit_id,
+        )
+    )
+    if claim is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Reclamation introuvable pour ce depot",
+        )
+    return _execute_handover(
+        db=db,
+        claim=claim,
+        current_user=current_user,
+        face_check=payload.face_check,
+        proof_photo_key=payload.proof_photo_key,
+        notes=payload.notes,
     )

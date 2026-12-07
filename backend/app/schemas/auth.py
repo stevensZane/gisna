@@ -65,3 +65,11 @@ class UserMeOut(BaseModel):
     country_code: str
     phone_verified_at: datetime | None = None
     roles: list[str]
+
+class LogoutIn(BaseModel):
+    refresh_token: str
+
+class UserMeUpdateIn(BaseModel):
+    first_name: str | None = None
+    last_name: str | None = None
+    locale: LocaleCode | None = None

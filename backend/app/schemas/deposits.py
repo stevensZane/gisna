@@ -52,3 +52,15 @@ class EnvelopeSecureOut(BaseModel):
     found_report_id: uuid.UUID
     found_report_status: FoundReportStatus
     secured_at: datetime
+
+class DepositLookupIn(BaseModel):
+    deposit_code: str | None = None
+    envelope_number: str | None = None
+
+class DepositReceiveIn(BaseModel):
+    envelope_number: str
+    seal_photo_key: str | None = None
+
+class MyPiecesOut(BaseModel):
+    found_reports: list[DepositOut]
+    claims: list[dict]
