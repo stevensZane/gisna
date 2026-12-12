@@ -27,6 +27,7 @@ export interface AppCtx {
   t: (k: string, ...a: any[]) => any;
   lang: Lang; theme: Theme; scr: ScreenKey;
   go: (s: ScreenKey) => void; flash: (m: string) => void; start: (r: ScreenKey) => void;
+  continueWelcome: () => void;
   authed: boolean; role: Mode; userId: string; phone: string; displayName: string;
   onAuth: (accessToken: string, user: { id: string; phone_e164: string; first_name: string; last_name: string; roles: string[] }) => void; logout: () => void;
   roleCodes: string[];

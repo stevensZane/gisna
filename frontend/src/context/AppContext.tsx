@@ -45,6 +45,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [lang, setLang] = useState<Lang>(() => loadString('gisna-lang', 'fr') === 'wo' ? 'wo' : 'fr');
   const [theme, setThemeState] = useState<Theme>(() => loadString('gisna-theme', 'light') === 'dark' ? 'dark' : 'light');
   const [authed, setAuthed] = useState(() => Boolean(getAccessToken()));
+  const [welcomeSeen, setWelcomeSeen] = useState(() => loadString('gisna-welcome-seen', '') === '1');
   const [role, setRole] = useState<Mode>('none');
   const [roleCodes, setRoleCodes] = useState<string[]>([]);
   const [phone, setPhone] = useState('');
@@ -188,6 +189,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!welcomeSeen) {
+      if (pathname !== '/') go('roles');
+      return;
+    }
     if (authed) {
       if (pathname === '/') go(HOME_OF[role === 'none' ? 'cit' : role]);
       const targetMode = ROUTES[scr].mode;
@@ -204,7 +209,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } else if (pathname !== '/' && scr !== 'otp' && ROUTES[scr].mode !== 'none') {
       go('otp');
     }
-  }, [authed, pathname, role, scr, relays, userId]);
+  }, [authed, pathname, role, scr, relays, userId, welcomeSeen]);
 
   const t = (k: string, ...a: any[]): any => {
     const v = D[k];
@@ -213,6 +218,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return typeof x === 'function' ? (x as (...p: any[]) => string)(...a) : x;
   };
   const go = (s: ScreenKey) => nav(ROUTES[s].path);
+  const continueWelcome = () => {
+    saveString('gisna-welcome-seen', '1');
+    setWelcomeSeen(true);
+    go(authed ? HOME_OF[role === 'none' ? 'cit' : role] : 'otp');
+  };
   const flash = (m: string) => { setToast(m); clearTimeout(tt.current); tt.current = setTimeout(() => setToast(null), 3000); };
   const start = (r: ScreenKey) => { if (authed) go(r); else { setNext(r); go('otp'); } };
   const applyAuthenticatedUser = (accessToken: string, user: { id: string; phone_e164: string; first_name: string; last_name: string; roles: string[] }) => {
@@ -270,7 +280,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .catch((error: Error) => flash(error.message));
   };
   const A: AppCtx = {
-    t, lang, theme, scr, go, flash, start, authed, role, roleCodes, userId, phone, displayName, setLang, onAuth, logout, wallet, pts, deposit, setDeposit, recovery, setRecovery,
+    t, lang, theme, scr, go, flash, start, continueWelcome, authed, role, roleCodes, userId, phone, displayName, setLang, onAuth, logout, wallet, pts, deposit, setDeposit, recovery, setRecovery,
     setVk, mapSel, setMapSel, mapRoute, setMapRoute, openMap,
     relays, payments, addPayment: upsert(setPayments), decide, reviewShop,
     setTheme,
