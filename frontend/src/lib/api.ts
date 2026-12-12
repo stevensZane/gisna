@@ -1,6 +1,7 @@
 export const API_URL: string = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000').replace(/\/$/, '');
 
 const TOKEN_KEY = 'gisna-access-token';
+const REFRESH_TOKEN_KEY = 'gisna-refresh-token';
 
 export class ApiError extends Error {
 	constructor(message: string, readonly status: number) {
@@ -11,7 +12,12 @@ export class ApiError extends Error {
 
 export const getAccessToken = () => localStorage.getItem(TOKEN_KEY);
 export const setAccessToken = (token: string) => localStorage.setItem(TOKEN_KEY, token);
-export const clearAccessToken = () => localStorage.removeItem(TOKEN_KEY);
+export const getRefreshToken = () => localStorage.getItem(REFRESH_TOKEN_KEY);
+export const setRefreshToken = (token: string) => localStorage.setItem(REFRESH_TOKEN_KEY, token);
+export const clearAccessToken = () => {
+	localStorage.removeItem(TOKEN_KEY);
+	localStorage.removeItem(REFRESH_TOKEN_KEY);
+};
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 	const headers = new Headers(init.headers);

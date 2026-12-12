@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { D, V } from '@/i18n/dict';
 import { HOME_OF, ROUTES, screenFromPath } from '@/app/routes';
 import { findShopRelay } from '@/lib/relay';
-import { apiGet, apiPatch, apiPost, clearAccessToken, getAccessToken, setAccessToken } from '@/lib/api';
+import { apiGet, apiPost, clearAccessToken, getAccessToken, getRefreshToken, setAccessToken } from '@/lib/api';
 import type {
   AppCtx, Deposit, Lang, Mode, Payment, Recovery, Relay, ScreenKey, Theme,
 } from '@/types';
@@ -78,10 +78,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [theme]);
   useEffect(() => {
     let active = true;
-    const relayPath = authed && role === 'admin' ? '/api/admin/relays' : authed && role === 'shop' ? '/api/relays/mine' : '/api/relays';
-    apiGet<Array<{ id: string; manager_user_id: string; name: string; address: string; landmark: string | null; status: string; longitude: number | null; latitude: number | null; hours: Record<string, string> | null }>>(relayPath)
-      .then((items) => {
+    const relayPath = authed && role === 'admin'
+      ? '/api/admin/relays'
+      : authed && role === 'shop' ? '/api/relay/me' : '/api/relays';
+    apiGet<Array<{ id: string; manager_user_id: string; name: string; address: string; landmark?: string | null; status: string; longitude?: number | null; latitude?: number | null; hours?: Record<string, string> | null }> | { id: string; manager_user_id: string; name: string; address: string; landmark?: string | null; status: string; longitude?: number | null; latitude?: number | null; hours?: Record<string, string> | null }>(relayPath)
+      .then((result) => {
         if (!active) return;
+        const items = Array.isArray(result) ? result : [result];
         setRelays(items.map((item) => ({
           id: item.id,
           managerUserId: item.manager_user_id,
@@ -103,10 +106,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [authed, role]);
 
   useEffect(() => {
-    if (!authed) return;
+    if (!authed || role !== 'admin' || !roleCodes.some((code) => code === 'admin_finance' || code === 'admin_viewer')) return;
     let active = true;
-    const isAdmin = role === 'admin';
-    apiGet<Array<{ id: string; claim_id: string | null; amount_xof: number; provider: string; reference: string; status: string; submitted_at: string }>>(isAdmin ? '/api/payments' : '/api/payments/mine')
+    apiGet<Array<{ id: string; claim_id: string | null; amount_xof: number; provider: string; reference: string; status: string; submitted_at: string }>>('/api/admin/payments?status=')
       .then((items) => {
         if (!active) return;
         setPayments(items.map((item) => ({
@@ -120,30 +122,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
           status: item.status === 'valide' ? 'ok' : item.status === 'rejete' || item.status === 'rembourse' ? 'ko' : 'pending',
         })));
       })
-      .catch((error: Error) => { if (active && isAdmin) flash(error.message); });
+      .catch((error: Error) => { if (active) flash(error.message); });
+    return () => { active = false; };
+  }, [authed, role, roleCodes]);
+
+  useEffect(() => {
+    if (!authed) return;
+    let active = true;
+    apiGet<{ balance_xof: number; points_balance?: number }>(role === 'shop' ? '/api/relay/me/wallet' : '/api/me/wallet')
+      .then((summary) => {
+        if (!active) return;
+        setWallet(summary.balance_xof);
+        setPts(summary.points_balance ?? 0);
+      })
+      .catch((error: Error) => { if (active) flash(error.message); });
     return () => { active = false; };
   }, [authed, role]);
 
   useEffect(() => {
     if (!authed) return;
     let active = true;
-    apiGet<{ balance_xof: number; points_balance: number }>('/api/payments/wallet')
-      .then((summary) => {
+    apiGet<{ found_reports: Array<{ id: string; relay_id: string; document_type_id: string; deposit_code: string; reward_choice: string | null; status: string; created_at: string }>; claims: unknown[] }>('/api/me/pieces')
+      .then(({ found_reports }) => {
         if (!active) return;
-        setWallet(summary.balance_xof);
-        setPts(summary.points_balance);
-      })
-      .catch((error: Error) => { if (active) flash(error.message); });
-    return () => { active = false; };
-  }, [authed]);
-
-  useEffect(() => {
-    if (!authed) return;
-    let active = true;
-    apiGet<Array<{ id: string; relay_id: string; document_type_id: string; deposit_code: string; reward_choice: string | null; status: string }>>('/api/deposits/mine')
-      .then((items) => {
-        if (!active) return;
-        const latest = items[0];
+        const latest = [...found_reports].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
         if (!latest) return setDepositState(null);
         const relay = relays.find((item) => item.id === latest.relay_id);
         setDepositState({
@@ -157,7 +159,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         });
       })
       .catch((error: Error) => { if (active) flash(error.message); });
-    apiGet<Array<{ id: string; status: string; created_at: string }>>('/api/claims/mine')
+    apiGet<Array<{ id: string; status: string; created_at: string }>>('/api/me/claims')
       .then((claims) => {
         if (!active) return;
         const latest = claims[0];
@@ -242,6 +244,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
   const onAuth = applyAuthenticatedUser;
   const logout = () => {
+    const refreshToken = getRefreshToken();
+    if (refreshToken) {
+      void apiPost('/api/auth/logout', { refresh_token: refreshToken })
+        .catch((error: Error) => flash(error.message));
+    }
     clearAccessToken();
     setAuthed(false);
     setRole('none');
@@ -249,6 +256,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setPhone('');
     setUserId('');
     setDisplayNameState('');
+    setPayments([]);
+    setWallet(0);
+    setPts(0);
+    setDepositState(null);
+    setRecoveryState(null);
     go('roles');
   };
   const speak = () => {
@@ -275,7 +287,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const reviewShop = (i: number, approved: boolean) => {
     const relay = relays[i];
     if (!relay?.id) return;
-    void apiPatch(`/api/admin/relays/${relay.id}/status`, { status: approved ? 'actif' : 'suspendu' })
+    void apiPost(`/api/admin/relay-applications/${relay.id}/decision`, {
+      approved,
+      reason: approved ? undefined : 'Demande refusée depuis l’espace administration.',
+    })
       .then(() => setRelays((list) => list.map((item) => item.id === relay.id ? { ...item, st: approved ? 'ok' : 'rejected' } : item)))
       .catch((error: Error) => flash(error.message));
   };

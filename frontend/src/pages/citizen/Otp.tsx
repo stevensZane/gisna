@@ -3,10 +3,10 @@ import { AlertCircle, MessageCircle, Smartphone, UserRound } from 'lucide-react'
 import { useA } from '@/context/AppContext';
 import { Btn, Label } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
-import { apiGet, apiPost, clearAccessToken, setAccessToken } from '@/lib/api';
+import { apiGet, apiPost, clearAccessToken, setAccessToken, setRefreshToken } from '@/lib/api';
 
 type OtpRequest = { challenge_id: string; dev_code?: string | null };
-type TokenPair = { access_token: string };
+type TokenPair = { access_token: string; refresh_token: string };
 type UserMe = { id: string; phone_e164: string; first_name: string; last_name: string; roles: string[] };
 
 export function Otp() {
@@ -60,6 +60,7 @@ export function Otp() {
         platform: 'web',
       });
       setAccessToken(tokens.access_token);
+      setRefreshToken(tokens.refresh_token);
       const user = await apiGet<UserMe>('/api/auth/me');
       const wantsAdmin = location.pathname.startsWith('/admin');
       if (wantsAdmin && !user.roles.some((item) => item.startsWith('admin_'))) {

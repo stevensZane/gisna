@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { LocateFixed, Store } from 'lucide-react';
-import { apiGet, apiPost } from '@/lib/api';
+import { ApiError, apiGet, apiPost } from '@/lib/api';
 import { useA, useVk } from '@/context/AppContext';
 import { Btn, Card, Label } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 
 type Zone = { id: string; name: string; level: string };
-type RelayApplication = { id: string; name: string; address: string; status: string; latitude: number; longitude: number };
+type RelayApplication = { id: string; name: string; address: string; status: string; latitude?: number; longitude?: number };
 
 const STATUS_LABEL: Record<string, string> = {
   en_validation: 'En attente de validation',
@@ -38,13 +38,14 @@ export function ShopApply() {
         setZoneId(items.find((zone) => zone.level === 'quartier')?.id ?? items[0]?.id ?? '');
       })
       .catch((loadError: Error) => { if (active) setError(loadError.message); });
-    apiGet<RelayApplication[]>('/api/relays/mine')
-      .then((items) => {
+    apiGet<RelayApplication>('/api/relay-applications/me')
+      .then((item) => {
         if (!active) return;
-        const latest = items[0];
-        if (latest) setApplication(latest);
+        setApplication(item);
       })
-      .catch((loadError: Error) => { if (active) setError(loadError.message); });
+      .catch((loadError: Error) => {
+        if (active && !(loadError instanceof ApiError && loadError.status === 404)) setError(loadError.message);
+      });
     return () => { active = false; };
   }, []);
 
@@ -71,7 +72,7 @@ export function ShopApply() {
     setBusy(true);
     setError('');
     try {
-      const created = await apiPost<RelayApplication>('/api/relays', {
+      const created = await apiPost<RelayApplication>('/api/relay-applications', {
         name: name.trim(),
         zone_id: zoneId,
         address: address.trim(),
@@ -90,7 +91,7 @@ export function ShopApply() {
 
   if (application && application.status !== 'suspendu' && application.status !== 'ferme') return (
     <Screen title="Ma demande de Point Relais" footer={<Btn v="outline" onClick={() => go('home')}>Retour à l’accueil</Btn>}>
-      <Card className="space-y-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-baobab/10 text-baobab"><Store size={21} /></span><div><h1 className="font-extrabold">{application.name}</h1><p className="text-sm text-slate2">{STATUS_LABEL[application.status] ?? application.status}</p></div></div><p className="text-sm text-slate2">{application.address}</p><p className="text-xs text-slate2">Coordonnées : {application.latitude.toFixed(5)}, {application.longitude.toFixed(5)}</p></Card>
+      <Card className="space-y-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-baobab/10 text-baobab"><Store size={21} /></span><div><h1 className="font-extrabold">{application.name}</h1><p className="text-sm text-slate2">{STATUS_LABEL[application.status] ?? application.status}</p></div></div><p className="text-sm text-slate2">{application.address}</p>{application.latitude != null && application.longitude != null && <p className="text-xs text-slate2">Coordonnées : {application.latitude.toFixed(5)}, {application.longitude.toFixed(5)}</p>}</Card>
       {application.status === 'en_validation' && <Card className="text-sm text-slate2">L’équipe GISNA doit approuver ce relais. Après approbation, déconnectez-vous puis reconnectez-vous pour activer les opérations Responsable de Point Relais.</Card>}
       {application.status === 'actif' && <Card className="text-sm text-slate2">Votre rôle Responsable a été attribué. Déconnectez-vous puis reconnectez-vous pour charger les autorisations du relais.</Card>}
     </Screen>

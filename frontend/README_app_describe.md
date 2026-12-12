@@ -1,6 +1,6 @@
 # GISNA — Description de l’application et parcours utilisateurs
 
-Ce document décrit GISNA, ses parcours métier et leur état dans le frontend actuel. Il sert de référence pour reprendre le projet et préparer son raccordement à un backend. **Le frontend reste une démonstration locale : il n’y a pas encore de backend, d’authentification réelle, de paiement réel ni de lecture réelle des QR codes.**
+Ce document décrit GISNA et les parcours UX conçus pour la démonstration initiale. Il ne décrit pas entièrement l’intégration actuelle : le frontend appelle maintenant les endpoints disponibles du backend. Pour lancer l’application et connaître les limites du contrat API actuel, consulter [README.md](./README.md). Les parcours ci-dessous restent une référence produit, pas une garantie que chaque étape est disponible côté serveur.
 
 ## 1. Présentation du produit
 
