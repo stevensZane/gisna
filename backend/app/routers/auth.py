@@ -1,4 +1,6 @@
 from datetime import datetime, timedelta, timezone
+import logging
+import os
 import secrets
 import unicodedata
 
@@ -31,6 +33,7 @@ from app.schemas.auth import (
 from deps import get_current_user, get_user_role_codes
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 OTP_TTL_MINUTES = 5
 REFRESH_TTL_DAYS = 14
@@ -39,6 +42,14 @@ MAX_OTP_ATTEMPTS = 5
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _should_log_otp_to_terminal() -> bool:
+    """Affiche l'OTP dans le terminal uniquement hors production explicite."""
+    env = os.getenv("ENVIRONMENT", os.getenv("APP_ENV", "dev")).strip().lower()
+    if env in {"prod", "production"}:
+        return False
+    return bool(getattr(settings, "DEBUG", True))
 
 
 def _normalize_name(first_name: str, last_name: str) -> str:
@@ -167,12 +178,15 @@ def request_otp(
     now = _utc_now()
     otp_code = f"{secrets.randbelow(900000) + 100000:06d}"
     expires_at = now + timedelta(minutes=OTP_TTL_MINUTES)
+    channel_value = (
+        payload.channel.value if isinstance(payload.channel, OtpChannel) else payload.channel
+    )
 
     client_ip = request.client.host if request.client else None
     challenge = OtpChallenge(
         phone_e164=payload.phone_e164,
         code_hash=hash_secret(otp_code),
-        channel=payload.channel.value if isinstance(payload.channel, OtpChannel) else payload.channel,
+        channel=channel_value,
         expires_at=expires_at,
         attempts=0,
         ip=client_ip,
@@ -181,6 +195,20 @@ def request_otp(
     db.add(challenge)
     db.commit()
     db.refresh(challenge)
+
+    if _should_log_otp_to_terminal():
+        print(
+            f"[GISNA OTP DEV] phone={challenge.phone_e164} "
+            f"channel={channel_value} challenge_id={challenge.id} code={otp_code}",
+            flush=True,
+        )
+        logger.info(
+            "OTP generated in dev mode: phone=%s channel=%s challenge_id=%s code=%s",
+            challenge.phone_e164,
+            channel_value,
+            challenge.id,
+            otp_code,
+        )
 
     return OtpRequestOut(
         challenge_id=challenge.id,
