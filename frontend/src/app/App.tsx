@@ -14,6 +14,8 @@ import Pieces from '@/pages/citizen/Pieces';
 import Profile from '@/pages/citizen/Profile';
 import ShopHome from '@/pages/shop/ShopHome';
 import ShopScan from '@/pages/shop/ShopScan';
+import ShopPieces from '@/pages/shop/ShopPieces';
+import ShopHistory from '@/pages/shop/ShopHistory';
 import ShopA from '@/pages/shop/ShopA';
 import ShopB from '@/pages/shop/ShopB';
 import ShopOptions from '@/pages/shop/ShopOptions';
@@ -43,6 +45,8 @@ export default function App() {
           <Route path={ROUTES.profile.path} element={<Profile />} />
           <Route path={ROUTES.shopHome.path} element={<ShopHome />} />
           <Route path={ROUTES.shopScan.path} element={<ShopScan />} />
+          <Route path={ROUTES.shopPieces.path} element={<ShopPieces />} />
+          <Route path={ROUTES.shopHistory.path} element={<ShopHistory />} />
           <Route path={ROUTES.shopA.path} element={<ShopA />} />
           <Route path={ROUTES.shopB.path} element={<ShopB />} />
           <Route path={ROUTES.shopOptions.path} element={<ShopOptions />} />

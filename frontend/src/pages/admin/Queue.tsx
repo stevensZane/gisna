@@ -6,20 +6,49 @@ import { Btn, Card, Chip, Wrap } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 
 export function Queue({ kind }: { kind: 'pay' | 'proof' }) {
-  const { t, payments, decide, roleCodes } = useA();
+  const { t, payments, proofs, decide, decideProof, roleCodes } = useA();
   useVk(kind === 'pay' ? 'a_pay' : 'a_proofs');
   const [filter, setFilter] = useState<'pending' | 'done'>('pending');
   const [busyId, setBusyId] = useState('');
   const [error, setError] = useState('');
-  if (kind === 'proof') return <Screen title={t('aProofs')}><Wrap><Card className="space-y-2"><AlertTriangle className="text-teranga" /><h2 className="font-extrabold">Validation non disponible</h2><p className="text-sm text-slate2">Le backend ne fournit pas encore d’API d’envoi, de consultation ou de validation des justificatifs. Aucune donnée fictive n’est affichée.</p></Card></Wrap></Screen>;
+  if (kind === 'proof') {
+    const list = proofs.filter((proof) => filter === 'pending' ? proof.status === 'pending' : proof.status !== 'pending');
+    const canReview = roleCodes.includes('admin_support') || roleCodes.includes('admin_finance');
+    const reviewProof = async (id: string, approved: boolean) => {
+      setBusyId(id);
+      setError('');
+      try {
+        await decideProof(id, approved);
+      } catch (requestError) {
+        setError(requestError instanceof Error ? requestError.message : 'La décision a échoué.');
+      } finally {
+        setBusyId('');
+      }
+    };
+    return <Screen title={t('aProofs')}><Wrap>
+      <div className="flex max-w-sm gap-1 rounded-xl border border-line bg-white p-1">{(['pending', 'done'] as const).map((value) => <button key={value} onClick={() => setFilter(value)} aria-pressed={filter === value} className={cx('h-11 flex-1 rounded-lg text-sm font-bold', filter === value ? 'bg-baobab text-white' : 'text-slate2')}>{value === 'pending' ? t('toCheck') : t('done')}</button>)}</div>
+      {error && <p role="alert" className="text-sm text-coral">{error}</p>}
+      {!list.length && <Card className="py-10 text-center font-semibold text-slate2">{t('nothing')}</Card>}
+      <div className="grid gap-3 md:grid-cols-2">{list.map((proof) => <Card key={proof.id} className="space-y-3">
+        <div><p className="font-extrabold">Justificatif · {proof.type}</p><p className="mt-1 break-all text-xs text-slate2">Réclamation {proof.claimId}</p><p className="mt-1 text-xs text-slate2">État : {proof.status}</p></div>
+        {proof.status === 'pending' && canReview && <div className="grid grid-cols-2 gap-2"><Btn v="outline" loading={busyId === proof.id} icon={XCircle} onClick={() => void reviewProof(proof.id, false)}>{t('reject')}</Btn><Btn loading={busyId === proof.id} icon={Check} onClick={() => void reviewProof(proof.id, true)}>{t('approve')}</Btn></div>}
+        {proof.status === 'pending' && !canReview && <p className="text-xs text-slate2">Le rôle Support ou Finance peut décider de ce justificatif.</p>}
+      </Card>)}</div>
+    </Wrap></Screen>;
+  }
 
   const list = payments.filter((payment) => filter === 'pending' ? payment.status === 'pending' : payment.status !== 'pending');
   const review = async (id: string, approved: boolean) => {
     setBusyId(id);
     setError('');
-    await decide('pay', id, approved);
-    setBusyId('');
-    setFilter('done');
+    try {
+      await decide('pay', id, approved);
+      setFilter('done');
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'La décision a échoué.');
+    } finally {
+      setBusyId('');
+    }
   };
 
   return (

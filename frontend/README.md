@@ -18,11 +18,14 @@ La description produit détaillée, les parcours utilisateur par profil et les l
 
 Le backend autorise déjà `http://localhost:5173` et `http://127.0.0.1:5173` en CORS. Vite ne charge `.env` qu'au démarrage : redémarrer le serveur de développement après modification.
 
+Pour parcourir les simulations frontend sans backend, mettre `VITE_DEMO_MODE=true` dans `frontend/.env` puis redémarrer Vite. Le code OTP de démonstration est `1234`; les données restent dans le stockage local du navigateur. Les requêtes métier réelles ne sont pas envoyées en mode démo. Pour le parcours chercheur, le jeu de test est **Cheikh Diop**, CNI, né le `1996-05-14`, NIN fictif `4821`. Une capture de test est nécessaire pour soumettre la demande, puis l’écran de suivi propose une validation de support simulée.
+
 ### Limites du contrat backend actuel
 
 - L'API ne publie pas de routes de catalogue pour les zones et types de pièces (`/api/relays/catalog/zones` et `/api/relays/catalog/document-types`); les formulaires qui en dépendent affichent donc l'erreur API et ne peuvent pas être soumis.
 - La demande OTP enregistre un défi mais ne retourne pas de code et n'envoie pas de SMS/WhatsApp dans le code backend fourni. Une intégration de livraison OTP est nécessaire pour se connecter.
-- Le frontend ne simule pas de données métier lorsque l'API échoue. Les décisions administratives sont soumises aux permissions backend; le Pass dépend aussi du paiement, de la sécurisation du dépôt et des justificatifs requis.
+- Le backend des relais ne renvoie pas les coordonnées géographiques à l'interface; les distances ne sont calculables que pour les relais qui fournissent ces coordonnées.
+- Le numéro de paiement GISNA est facultatif (`VITE_GISNA_PAYMENT_PHONE`) et doit être renseigné uniquement après confirmation par GISNA. Les décisions administratives restent soumises aux permissions backend; le Pass dépend aussi du paiement, de la sécurisation du dépôt et des justificatifs requis.
 
 ## Couleurs (source unique : `src/config/colors.ts`)
 
@@ -63,9 +66,9 @@ L'accès admin n'est pas proposé sur l'écran public. Ouvrir `/admin/connexion`
 ## Parcours utilisateur
 
 - **Connexion :** le frontend demande et vérifie l'OTP via `/api/auth`; le backend doit disposer d'un canal de livraison fonctionnel pour fournir le code.
-- **Trouveur et propriétaire :** dépôts, recherche, réclamation, vérification NIN et paiement utilisent l'API. Les listes de types de pièces et de zones sont bloquées jusqu'à la disponibilité de routes catalogue côté backend.
-- **Responsable de Point Relais :** création et décision des candidatures, sécurisation des dépôts et confirmation des remises utilisent les endpoints backend correspondants. Les opérations sont autorisées selon les rôles renvoyés par le serveur.
-- **Administrateur :** connexion par OTP; paiements et décisions de candidature relais sont connectés. Les justificatifs et versements restent indisponibles dans l'interface actuelle.
+- **Trouveur et propriétaire :** dépôt, recherche, réclamation, vérification NIN, téléversement du justificatif et paiement utilisent l'API. Les catalogues et la comparaison de la date d'expiration nécessitent des endpoints/champs backend non disponibles.
+- **Responsable de Point Relais :** demande avec photos, réception et sécurisation, inventaire et remise utilisent les endpoints backend correspondants. L'historique des remises affiché par le frontend est local à l'appareil.
+- **Administrateur :** paiements, justificatifs et décisions de candidature relais sont connectés; les versements restent indisponibles dans l'interface actuelle.
 
 Les libellés et certains parcours décrits dans [README_app_describe.md](./README_app_describe.md) proviennent de la version de démonstration. Les données métier connectées viennent désormais du backend; certaines étapes restent indisponibles lorsque le backend ne fournit pas encore leur endpoint. Ne pas utiliser de vraies pièces d'identité, de vrais codes NIN ou des références de paiement réelles.
 

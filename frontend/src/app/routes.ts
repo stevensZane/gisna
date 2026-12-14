@@ -14,6 +14,8 @@ export const ROUTES: Record<ScreenKey, { path: string; mode: Mode }> = {
   profile: { path: '/profil', mode: 'cit' },
   shopHome: { path: '/boutique', mode: 'shop' },
   shopScan: { path: '/boutique/scan', mode: 'shop' },
+  shopPieces: { path: '/boutique/pieces', mode: 'shop' },
+  shopHistory: { path: '/boutique/historique', mode: 'shop' },
   shopA: { path: '/boutique/depot', mode: 'shop' },
   shopB: { path: '/boutique/retrait', mode: 'shop' },
   shopOptions: { path: '/boutique/options', mode: 'shop' },

@@ -4,8 +4,12 @@ import { D, V } from '@/i18n/dict';
 import { HOME_OF, ROUTES, screenFromPath } from '@/app/routes';
 import { findShopRelay } from '@/lib/relay';
 import { apiGet, apiPost, clearAccessToken, getAccessToken, getRefreshToken, setAccessToken } from '@/lib/api';
+import {
+  DEMO_MODE, DEMO_RELAYS, DEMO_USER_ID, clearDemoSession, emptyDemoData, hasWorkspace,
+  isDemoSession, readDemoData, readDemoProfile, saveDemoData, saveDemoProfile,
+} from '@/lib/demo';
 import type {
-  AppCtx, Deposit, Lang, Mode, Payment, Recovery, Relay, ScreenKey, Theme,
+  AppCtx, ClaimProof, Deposit, Lang, Mode, Payment, Recovery, Relay, ScreenKey, Theme,
 } from '@/types';
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -44,24 +48,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [lang, setLang] = useState<Lang>(() => loadString('gisna-lang', 'fr') === 'wo' ? 'wo' : 'fr');
   const [theme, setThemeState] = useState<Theme>(() => loadString('gisna-theme', 'light') === 'dark' ? 'dark' : 'light');
-  const [authed, setAuthed] = useState(() => Boolean(getAccessToken()));
+  const [isDemo, setIsDemo] = useState(() => isDemoSession());
+  const [authed, setAuthed] = useState(() => Boolean(getAccessToken()) || isDemoSession());
   const [welcomeSeen, setWelcomeSeen] = useState(() => loadString('gisna-welcome-seen', '') === '1');
   const [role, setRole] = useState<Mode>('none');
-  const [roleCodes, setRoleCodes] = useState<string[]>([]);
-  const [phone, setPhone] = useState('');
-  const [userId, setUserId] = useState('');
-  const [displayName, setDisplayNameState] = useState('');
+  const [roleCodes, setRoleCodes] = useState<string[]>(() => isDemoSession() ? ['citizen', 'relay_manager'] : []);
+  const [phone, setPhone] = useState(() => readDemoProfile()?.phone.replace(/^\+221/, '') ?? '');
+  const [userId, setUserId] = useState(() => isDemoSession() ? DEMO_USER_ID : '');
+  const [displayName, setDisplayNameState] = useState(() => {
+    const profile = readDemoProfile();
+    return profile ? [profile.firstName, profile.lastName].filter(Boolean).join(' ') : '';
+  });
   const [next, setNext] = useState<ScreenKey>('home');
   const [wallet, setWallet] = useState(0);
   const [pts, setPts] = useState(0);
   const [deposit, setDepositState] = useState<Deposit | null>(null);
   const [recovery, setRecoveryState] = useState<Recovery | null>(null);
-  const setDeposit = (value: Deposit | null | ((d: Deposit | null) => Deposit | null)) => setDepositState(value);
-  const setRecovery = (value: Recovery | null | ((r: Recovery | null) => Recovery | null)) => setRecoveryState(value);
+  const setDeposit = (value: Deposit | null | ((d: Deposit | null) => Deposit | null)) => setDepositState((current) => {
+    const updated = typeof value === 'function' ? value(current) : value;
+    if (isDemo) saveDemoData({ ...readDemoData(), deposit: updated });
+    return updated;
+  });
+  const setRecovery = (value: Recovery | null | ((r: Recovery | null) => Recovery | null)) => setRecoveryState((current) => {
+    const updated = typeof value === 'function' ? value(current) : value;
+    if (isDemo) saveDemoData({ ...readDemoData(), recovery: updated });
+    return updated;
+  });
   const [mapSel, setMapSel] = useState(1);
   const [mapRoute, setMapRoute] = useState(false);
   const [relays, setRelays] = useState<Relay[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [proofs, setProofs] = useState<ClaimProof[]>([]);
   const [vk, setVk] = useState('roles');
   const [voice, setVoice] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -78,6 +95,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [theme]);
   useEffect(() => {
     let active = true;
+    if (DEMO_MODE) {
+      setRelays(role === 'shop' ? DEMO_RELAYS.slice(0, 1) : DEMO_RELAYS);
+      return () => { active = false; };
+    }
     const relayPath = authed && role === 'admin'
       ? '/api/admin/relays'
       : authed && role === 'shop' ? '/api/relay/me' : '/api/relays';
@@ -103,9 +124,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       })
       .catch((error: Error) => { if (active) flash(error.message); });
     return () => { active = false; };
-  }, [authed, role]);
+  }, [authed, isDemo, role]);
 
   useEffect(() => {
+    if (isDemo) {
+      setPayments(readDemoData().payments);
+      setProofs([]);
+      return;
+    }
     if (!authed || role !== 'admin' || !roleCodes.some((code) => code === 'admin_finance' || code === 'admin_viewer')) return;
     let active = true;
     apiGet<Array<{ id: string; claim_id: string | null; amount_xof: number; provider: string; reference: string; status: string; submitted_at: string }>>('/api/admin/payments?status=')
@@ -124,9 +150,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
       })
       .catch((error: Error) => { if (active) flash(error.message); });
     return () => { active = false; };
-  }, [authed, role, roleCodes]);
+  }, [authed, isDemo, role, roleCodes]);
 
   useEffect(() => {
+    if (isDemo || !authed || role !== 'admin' || !roleCodes.some((code) => ['admin_support', 'admin_finance', 'admin_viewer'].includes(code))) return;
+    let active = true;
+    apiGet<Array<{ id: string; claim_id: string; type: string; status: string }>>('/api/admin/proofs?status=')
+      .then((items) => {
+        if (active) setProofs(items.map((item) => ({ id: item.id, claimId: item.claim_id, type: item.type, status: item.status })));
+      })
+      .catch((error: Error) => { if (active) flash(error.message); });
+    return () => { active = false; };
+  }, [authed, isDemo, role, roleCodes]);
+
+  useEffect(() => {
+    if (isDemo) {
+      setWallet(0);
+      setPts(0);
+      return;
+    }
     if (!authed) return;
     let active = true;
     apiGet<{ balance_xof: number; points_balance?: number }>(role === 'shop' ? '/api/relay/me/wallet' : '/api/me/wallet')
@@ -137,9 +179,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       })
       .catch((error: Error) => { if (active) flash(error.message); });
     return () => { active = false; };
-  }, [authed, role]);
+  }, [authed, isDemo, role]);
 
   useEffect(() => {
+    if (isDemo) {
+      const demoData = readDemoData();
+      setDepositState(demoData.deposit);
+      setRecoveryState(demoData.recovery);
+      setPayments(demoData.payments);
+      return;
+    }
     if (!authed) return;
     let active = true;
     apiGet<{ found_reports: Array<{ id: string; relay_id: string; document_type_id: string; deposit_code: string; reward_choice: string | null; status: string; created_at: string }>; claims: unknown[] }>('/api/me/pieces')
@@ -166,18 +215,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!latest) return setRecoveryState(null);
         setRecoveryState({ code: latest.id, claimId: latest.id, env: '', status: latest.status === 'retiree' ? 'done' : 'awaiting' });
         if (latest.status === 'pass_emis') {
-          apiGet<{ claim_id: string; relay_id: string; pass_code: string }>(`/api/claims/${latest.id}/pass`)
+          apiGet<{ claim_id: string; relay_id: string; pass_code: string; qr_payload: string; expires_at: string }>(`/api/claims/${latest.id}/pass`)
             .then((pass) => {
-              if (active) setRecoveryState({ code: pass.pass_code, claimId: pass.claim_id, relayId: pass.relay_id, passCode: pass.pass_code, env: '', status: 'ready' });
+              if (active) setRecoveryState({ code: pass.pass_code, claimId: pass.claim_id, relayId: pass.relay_id, passCode: pass.pass_code, qrPayload: pass.qr_payload, expiresAt: pass.expires_at, env: '', status: 'ready' });
             })
             .catch((error: Error) => { if (active) flash(error.message); });
         }
       })
       .catch((error: Error) => { if (active) flash(error.message); });
     return () => { active = false; };
-  }, [authed, relays]);
+  }, [authed, isDemo, relays]);
 
   useEffect(() => {
+    if (isDemo) return;
     const token = getAccessToken();
     if (!token) return;
     let active = true;
@@ -188,7 +238,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => { if (active) logout(); });
     return () => { active = false; };
-  }, []);
+  }, [isDemo]);
 
   useEffect(() => {
     if (!welcomeSeen) {
@@ -196,9 +246,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (authed) {
-      if (pathname === '/') go(HOME_OF[role === 'none' ? 'cit' : role]);
+      if (role === 'none') {
+        if (!roleCodes.length) return;
+        if (hasWorkspace(roleCodes, 'cit') && hasWorkspace(roleCodes, 'shop')) {
+          if (pathname !== ROUTES.roles.path) go('roles');
+          return;
+        }
+        const defaultWorkspace: Mode = hasWorkspace(roleCodes, 'shop') ? 'shop' : 'cit';
+        setRole(defaultWorkspace);
+        return;
+      }
+      if (pathname === '/') go(HOME_OF[role]);
       const targetMode = ROUTES[scr].mode;
-      if (targetMode !== 'none' && targetMode !== role) go(HOME_OF[role === 'none' ? 'cit' : role]);
+      if (targetMode !== 'none' && targetMode !== role) go(HOME_OF[role]);
       if (role === 'shop' && targetMode === 'shop') {
         const applicant = findShopRelay(relays, userId);
         if (scr !== 'shopPending' && scr !== 'shopOptions' && applicant?.st !== 'ok') go('shopPending');
@@ -211,7 +271,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } else if (pathname !== '/' && scr !== 'otp' && ROUTES[scr].mode !== 'none') {
       go('otp');
     }
-  }, [authed, pathname, role, scr, relays, userId, welcomeSeen]);
+  }, [authed, pathname, role, roleCodes, scr, relays, userId, welcomeSeen]);
 
   const t = (k: string, ...a: any[]): any => {
     const v = D[k];
@@ -223,44 +283,84 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const continueWelcome = () => {
     saveString('gisna-welcome-seen', '1');
     setWelcomeSeen(true);
-    go(authed ? HOME_OF[role === 'none' ? 'cit' : role] : 'otp');
+    if (!authed) go('otp');
+    else if (role === 'none') go('roles');
+    else go(HOME_OF[role]);
   };
   const flash = (m: string) => { setToast(m); clearTimeout(tt.current); tt.current = setTimeout(() => setToast(null), 3000); };
   const start = (r: ScreenKey) => { if (authed) go(r); else { setNext(r); go('otp'); } };
   const applyAuthenticatedUser = (accessToken: string, user: { id: string; phone_e164: string; first_name: string; last_name: string; roles: string[] }) => {
-    setAccessToken(accessToken);
+    if (accessToken) setAccessToken(accessToken);
+    setIsDemo(false);
     setAuthed(true);
     setUserId(user.id);
     setPhone(user.phone_e164.replace(/^\+221/, ''));
     setDisplayNameState([user.first_name, user.last_name].filter(Boolean).join(' '));
     setRoleCodes(user.roles);
+    const hasCitizen = hasWorkspace(user.roles, 'cit');
+    const hasRelay = hasWorkspace(user.roles, 'shop');
+    if (hasCitizen && hasRelay) {
+      setRole('none');
+      go('roles');
+      return;
+    }
     const userRole: Mode = user.roles.some((item) => item.startsWith('admin_'))
       ? 'admin'
-      : user.roles.includes('relay_manager') || user.roles.includes('relay_staff') ? 'shop' : 'cit';
+      : hasRelay ? 'shop' : 'cit';
     setRole(userRole);
     if (userRole === 'admin') go('a_dash');
     else if (userRole === 'shop') go('shopHome');
     else go(next === 'otp' ? 'home' : next);
   };
   const onAuth = applyAuthenticatedUser;
+  const onDemoAuth = (user: { phone: string; firstName: string; lastName: string }) => {
+    if (!DEMO_MODE) return;
+    saveDemoProfile(user);
+    setIsDemo(true);
+    setAuthed(true);
+    setUserId(DEMO_USER_ID);
+    setPhone(user.phone.replace(/^\+221/, ''));
+    setDisplayNameState([user.firstName, user.lastName].filter(Boolean).join(' '));
+    setRoleCodes(['citizen', 'relay_manager']);
+    setRole('none');
+    setDepositState(readDemoData().deposit);
+    setRecoveryState(readDemoData().recovery);
+    go('roles');
+  };
+  const selectWorkspace = (workspace: 'cit' | 'shop') => {
+    if (!hasWorkspace(roleCodes, workspace)) return;
+    setRole(workspace);
+    go(workspace === 'cit' ? 'home' : 'shopHome');
+  };
+  const switchWorkspace = () => {
+    if (!hasWorkspace(roleCodes, 'cit') || !hasWorkspace(roleCodes, 'shop')) return;
+    setRole('none');
+    go('roles');
+  };
   const logout = () => {
-    const refreshToken = getRefreshToken();
+    const refreshToken = isDemo ? null : getRefreshToken();
     if (refreshToken) {
       void apiPost('/api/auth/logout', { refresh_token: refreshToken })
         .catch((error: Error) => flash(error.message));
     }
     clearAccessToken();
+    clearDemoSession();
     setAuthed(false);
+    setIsDemo(false);
     setRole('none');
     setRoleCodes([]);
     setPhone('');
     setUserId('');
     setDisplayNameState('');
     setPayments([]);
+    setProofs([]);
     setWallet(0);
     setPts(0);
     setDepositState(null);
     setRecoveryState(null);
+    if (isDemo) {
+      saveDemoData(emptyDemoData());
+    }
     go('roles');
   };
   const speak = () => {
@@ -272,17 +372,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
   const setTheme = (m: Theme) => setThemeState(m);
   const openMap = (i: number, r = false) => { setMapSel(i); setMapRoute(r); go('map'); };
-  const upsert = <T extends { id: string }>(set: React.Dispatch<React.SetStateAction<T[]>>) => (x: T) =>
-    set((l) => [x, ...l.filter((i) => i.id !== x.id)]);
-  const decide = (_kind: 'pay', id: string, ok: boolean) => {
-    void apiPost<{ status: string }>(`/api/payments/${id}/verify`, { approved: ok })
-      .then((result) => {
-        setPayments((list) => list.map((payment) => payment.id === id
-          ? { ...payment, status: result.status === 'valide' ? 'ok' : 'ko' }
-          : payment));
-        flash(ok ? 'Paiement validé par le backend.' : 'Paiement rejeté par le backend.');
-      })
-      .catch((error: Error) => flash(error.message));
+  const decide = async (_kind: 'pay', id: string, ok: boolean) => {
+    try {
+      const result = await apiPost<{ status: string }>(`/api/payments/${id}/verify`, { approved: ok });
+      setPayments((list) => list.map((payment) => payment.id === id
+        ? { ...payment, status: result.status === 'valide' ? 'ok' : 'ko' }
+        : payment));
+      flash(ok ? 'Paiement validé par le backend.' : 'Paiement rejeté par le backend.');
+    } catch (error) {
+      flash(error instanceof Error ? error.message : 'La décision du paiement a échoué.');
+      throw error;
+    }
+  };
+  const decideProof = async (id: string, approved: boolean) => {
+    try {
+      const result = await apiPost<{ status: string }>(`/api/admin/proofs/${id}/decision`, {
+        approved,
+        reason: approved ? undefined : 'Justificatif non conforme.',
+      });
+      setProofs((items) => items.map((item) => item.id === id ? { ...item, status: result.status } : item));
+      flash(approved ? 'Justificatif validé.' : 'Justificatif rejeté.');
+    } catch (error) {
+      flash(error instanceof Error ? error.message : 'La décision du justificatif a échoué.');
+      throw error;
+    }
   };
   const reviewShop = (i: number, approved: boolean) => {
     const relay = relays[i];
@@ -294,10 +407,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .then(() => setRelays((list) => list.map((item) => item.id === relay.id ? { ...item, st: approved ? 'ok' : 'rejected' } : item)))
       .catch((error: Error) => flash(error.message));
   };
+  const addPayment = (payment: Payment) => {
+    setPayments((list) => [payment, ...list.filter((item) => item.id !== payment.id)]);
+    if (isDemo) {
+      const current = readDemoData();
+      saveDemoData({ ...current, payments: [payment, ...current.payments.filter((item) => item.id !== payment.id)] });
+    }
+  };
   const A: AppCtx = {
-    t, lang, theme, scr, go, flash, start, continueWelcome, authed, role, roleCodes, userId, phone, displayName, setLang, onAuth, logout, wallet, pts, deposit, setDeposit, recovery, setRecovery,
+    t, lang, theme, scr, go, flash, start, continueWelcome, selectWorkspace, switchWorkspace,
+    authed, role, roleCodes, userId, phone, displayName, setLang, onAuth, onDemoAuth, logout, isDemo, wallet, pts, deposit, setDeposit, recovery, setRecovery,
     setVk, mapSel, setMapSel, mapRoute, setMapRoute, openMap,
-    relays, payments, addPayment: upsert(setPayments), decide, reviewShop,
+    relays, payments, proofs, addPayment, decide, decideProof, reviewShop,
     setTheme,
   };
   const S: ShellState = { mode, voice, toast, speak, clearVoice: () => setVoice(null), setLang };

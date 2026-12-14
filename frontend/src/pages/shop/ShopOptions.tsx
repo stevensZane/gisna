@@ -1,40 +1,32 @@
-import { LogOut, MapPin, UserRound } from 'lucide-react';
+import { LogOut, MapPin } from 'lucide-react';
 import { useA, useVk } from '@/context/AppContext';
 import { findShopRelay } from '@/lib/relay';
 import { Card, Chip } from '@/components/ui/kit';
-import { Preferences } from '@/components/layout/Preferences';
 import { Screen } from '@/components/ui/Screen';
 
 export function ShopOptions() {
-  const { logout, displayName, phone, relays, userId } = useA();
+  const { logout, relays, userId } = useA();
   useVk('shopOptions');
   const relay = findShopRelay(relays, userId);
 
   return (
     <Screen title="Paramètres">
-      <div className="flex items-center gap-3 py-1">
-        <span className="h-12 w-12 shrink-0 rounded-full bg-baobab/10 text-baobab grid place-items-center"><UserRound size={22} strokeWidth={1.8} /></span>
-        <div className="min-w-0"><p className="font-semibold truncate">{displayName}</p><p className="text-sm text-slate2">+221 {phone}</p></div>
-      </div>
-
       <section className="space-y-2.5">
-        <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-slate2">Point Relais</h2>
+        <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-slate2">Informations du Point Relais</h2>
         {relay ? <Card className="space-y-3">
           <div className="flex items-start gap-3">
             <span className="h-10 w-10 shrink-0 rounded-xl bg-baobab/10 text-baobab grid place-items-center"><MapPin size={19} strokeWidth={1.8} /></span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2"><p className="font-semibold">{relay.name}</p><Chip tone={relay.st === 'ok' ? 'green' : relay.st === 'rejected' ? 'red' : 'gold'}>{relay.st === 'ok' ? 'Actif' : relay.st === 'rejected' ? 'À compléter' : 'En attente'}</Chip></div>
               <p className="text-sm text-slate2 mt-0.5">{relay.addr}</p>
+              {relay.mark && <p className="text-sm text-slate2 mt-1">Repère : {relay.mark}</p>}
               {relay.hours && <p className="text-sm text-slate2 mt-1">{relay.hours}</p>}
             </div>
           </div>
         </Card> : <Card className="text-sm text-slate2">Aucune demande de Point Relais n’est associée à ce numéro.</Card>}
       </section>
 
-      <section className="space-y-2.5">
-        <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-slate2">Préférences</h2>
-        <Preferences />
-      </section>
+      <Card className="text-sm leading-relaxed text-slate2">L’édition des coordonnées et l’ajout de photos ne sont pas disponibles dans cette version.</Card>
 
       <section className="space-y-2.5">
         <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-slate2">Compte</h2>

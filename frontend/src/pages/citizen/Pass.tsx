@@ -1,7 +1,7 @@
 import { colors } from '@/config/colors';
 import qrcode from 'qrcode-generator';
 import { AlertTriangle, Copy, Lock, Navigation, Store } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useA, useVk } from '@/context/AppContext';
 import { Btn, Card, Chip } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
@@ -13,10 +13,17 @@ export function Qr({ text, size = 210 }: { text: string; size?: number }) {
   return <svg viewBox={`-2 -2 ${n + 4} ${n + 4}`} width={size} height={size} shapeRendering="crispEdges" role="img" aria-label="QR code"><rect x="-2" y="-2" width={n + 4} height={n + 4} fill="#fff" /><path d={p} fill={colors.ink} /></svg>;
 }
 export function Pass() {
-  const { t, go, recovery, relays, openMap } = useA(); useVk('pass');
+  const { t, go, recovery, relays, openMap, isDemo } = useA(); useVk('pass');
   const [copied, setCopied] = useState('');
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const relayIndex = recovery?.relayId ? relays.findIndex((relay) => relay.id === recovery.relayId) : -1;
   const R = relayIndex >= 0 ? relays[relayIndex] : undefined;
+  const expiresAt = recovery?.expiresAt ? new Date(recovery.expiresAt) : null;
+  const remainingDays = expiresAt ? Math.max(0, Math.ceil((expiresAt.getTime() - now) / 86_400_000)) : null;
   const copyValue = async (label: string, value: string) => {
     try {
       await navigator.clipboard.writeText(value);
@@ -25,7 +32,7 @@ export function Pass() {
       setCopied('Copie indisponible : sélectionnez le code et copiez-le manuellement.');
     }
   };
-  if (!recovery || recovery.status !== 'ready' || !recovery.passCode || !R) {
+  if (!recovery || recovery.status !== 'ready' || !recovery.passCode) {
     const awaitingReview = recovery?.status === 'awaiting';
     const message = awaitingReview ? 'Le paiement doit être vérifié par l’équipe Finance avant l’émission du Pass.' : 'Aucun Pass prêt à présenter.';
     return <Screen title={t('passT')} footer={<Btn onClick={() => go(awaitingReview ? 'payWait' : 'pieces')}>{awaitingReview ? t('seeStatus') : t('piecesT')}</Btn>}>
@@ -36,8 +43,10 @@ export function Pass() {
     <Screen title={t('passT')} onBack={() => go('pieces')} footer={<Btn v="gold" icon={Navigation} onClick={() => openMap(relayIndex, true)}>{t('route')}</Btn>}>
       <Card className="text-center space-y-3 border-2 border-baobab">
         <Chip><Lock size={13} className="mr-1.5" />{t('secured')}</Chip>
-        <div className="flex justify-center"><Qr text={recovery.passCode} size={210} /></div>
+        <div className="flex justify-center"><Qr text={recovery.qrPayload ?? recovery.passCode} size={210} /></div>
         <p className="text-sm text-slate2">Pass signé par GISNA. {t('passS')}</p>
+        {expiresAt && <p className="text-sm font-bold text-teranga">Valable jusqu’au {expiresAt.toLocaleDateString('fr-FR')} · {remainingDays} jour(s) restant(s)</p>}
+        {isDemo && <p className="text-xs text-slate2">Pass fictif réservé à la démonstration locale.</p>}
       </Card>
       <Card className="space-y-3">
         <h2 className="font-extrabold">Informations à transmettre au relais</h2>
@@ -46,10 +55,11 @@ export function Pass() {
         {copied && <p role="status" className="text-xs text-slate2">{copied}</p>}
       </Card>
       <div className="rounded-2xl border-2 border-yellow-400 bg-yellow-50 p-4 flex gap-3"><AlertTriangle className="shrink-0 text-yellow-600" size={24} /><p className="text-sm font-bold leading-snug">{t('warn')}</p></div>
-      <Card className="space-y-3">
+      {R && <Card className="space-y-3">
         <div className="flex items-start gap-3"><span className="h-11 w-11 shrink-0 rounded-xl bg-baobab text-white grid place-items-center"><Store size={22} /></span>
           <div><p className="font-extrabold leading-tight">{R.name}</p><p className="text-sm text-slate2 mt-1">{R.addr}</p>{R.mark && <p className="text-sm text-slate2">{R.mark}</p>}<p className="text-sm font-bold mt-1">{R.hours || 'Horaires à confirmer'}</p></div></div>
-      </Card>
+      </Card>}
+      {!R && <Card className="text-sm text-slate2">L’adresse du Point Relais n’est pas disponible dans les données chargées.</Card>}
     </Screen>
   );
 }

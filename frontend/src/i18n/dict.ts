@@ -42,7 +42,7 @@ export const D: Record<string, any[]> = {
   chooseM: ['Choisissez le service de retrait'], wdBtn: [(n: any) => `Retirer ${n} FCFA`], hist: ['Historique'],
   tx_prime: ['Prime de transport'], tx_wd: ['Retrait'], ptsT: ['Points Teranga', 'Pwen Teranga'], toNext: [(n: any, l: any) => `Encore ${n} points pour ${l}`], maxLv: ['Niveau maximal atteint'], from: [(n: any) => `Dès ${n} pts`],
   shopMode: ['Mode Responsable de Point Relais'], shopOn: ['Point Relais actif'], scanBtn: ['Scanner une enveloppe / un pass', 'Skan enveloppe / pass'], stock: ['Enveloppes en stock'],
-  shopNavHome: ['Accueil', 'Kër'], shopNavScan: ['Opérations', 'Jëf yi'], shopNavDeposit: ['Dépôt', 'Déposé'], shopNavWithdraw: ['Retrait', 'Génne'], shopNavOptions: ['Options', 'Tànne yi'],
+  shopNavHome: ['Accueil', 'Kër'], shopNavScan: ['Opérations', 'Jëf yi'], shopNavPieces: ['Pièces', 'Dencukaay'], shopNavDeposit: ['Dépôt', 'Déposé'], shopNavWithdraw: ['Retrait', 'Génne'], shopNavOptions: ['Paramètres', 'Tànne yi'],
   shopOperations: ['Opérations', 'Jëf yi'], shopOperationsHint: ['Enregistrez une pièce reçue ou remettez une enveloppe à son propriétaire.'],
   shopReceiveTitle: ['Enregistrer une pièce reçue'], shopReceiveHint: ['Saisissez le code de dépôt transmis par le trouveur et le numéro de l’enveloppe à sécuriser.'],
   shopStoreButton: ['Confirmer la mise en enveloppe et le stockage'], shopStoredTitle: ['Pièce enregistrée'], shopStoredHint: ['La pièce est sécurisée et conservée au Point Relais.'],

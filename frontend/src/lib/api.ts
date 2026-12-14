@@ -43,3 +43,32 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const apiGet = <T,>(path: string) => api<T>(path);
 export const apiPost = <T,>(path: string, body: unknown) => api<T>(path, { method: 'POST', body: JSON.stringify(body) });
 export const apiPatch = <T,>(path: string, body: unknown) => api<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
+
+export async function uploadPrivateFile(file: File, purpose: string): Promise<string> {
+	const presign = await apiPost<{ upload_id: string; object_key: string; upload_url: string }>('/api/uploads/presign', {
+		filename: file.name,
+		content_type: file.type,
+		size_bytes: file.size,
+		purpose,
+	});
+	const form = new FormData();
+	form.append('file', file);
+	const token = getAccessToken();
+	let response: Response;
+	try {
+		response = await fetch(`${API_URL}${presign.upload_url}`, {
+			method: 'PUT',
+			headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+			body: form,
+		});
+	} catch {
+		throw new ApiError('Le téléversement du fichier a échoué. Vérifiez la connexion au backend.', 0);
+	}
+	if (!response.ok) {
+		const payload = await response.json().catch(() => null) as { detail?: unknown } | null;
+		const detail = typeof payload?.detail === 'string' ? payload.detail : `Erreur de téléversement (${response.status})`;
+		throw new ApiError(detail, response.status);
+	}
+	await apiPost(`/api/uploads/${presign.upload_id}/complete`, {});
+	return presign.object_key;
+}

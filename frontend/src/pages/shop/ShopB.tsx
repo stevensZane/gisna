@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import type { IScannerControls } from '@zxing/browser';
-import { Camera, CameraOff, PackageCheck } from 'lucide-react';
+import { Camera, CameraOff, PackageCheck, ShieldCheck } from 'lucide-react';
 import { useA, useVk } from '@/context/AppContext';
 import { apiPost } from '@/lib/api';
+import { demoId, readDemoData, recordHandover, saveDemoData } from '@/lib/demo';
 import { Btn, Card, Label } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 
 const claimIdFromPass = (value: string): string | null => {
+  if (value.startsWith('GISNA-DEMO:')) return value.split(':')[1] || null;
+  const passPayload = /^GISNA:PASS:([^:]+):([^:]+)$/.exec(value);
+  if (passPayload) return passPayload[1];
   try {
     const payloadPart = value.split('.')[1];
     if (!payloadPart) return null;
@@ -19,7 +23,7 @@ const claimIdFromPass = (value: string): string | null => {
 };
 
 export function ShopB() {
-  const { go } = useA();
+  const { go, isDemo, setRecovery, relays, userId } = useA();
   useVk('shopB');
   const [claimId, setClaimId] = useState('');
   const [passCode, setPassCode] = useState('');
@@ -28,6 +32,7 @@ export function ShopB() {
   const [scanMessage, setScanMessage] = useState('');
   const [scanning, setScanning] = useState(false);
   const [done, setDone] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const scannerControlsRef = useRef<IScannerControls | null>(null);
@@ -97,11 +102,28 @@ export function ShopB() {
     setBusy(true);
     setError('');
     try {
-      await apiPost('/api/relays/handovers/complete', {
-        claim_id: claimId.trim(),
-        pass_code: passCode.trim(),
-        face_check: faceChecked ? 'ok' : 'ko',
-      });
+      if (isDemo) {
+        const demoRecovery = readDemoData().recovery;
+        if (!demoRecovery || demoRecovery.status !== 'ready' || demoRecovery.claimId !== claimId.trim() || ![demoRecovery.passCode, demoRecovery.qrPayload].includes(passCode.trim())) {
+          throw new Error('Ce Pass ne correspond pas au Pass de démonstration disponible.');
+        }
+        const data = readDemoData();
+        const handoverId = demoId('handover');
+        saveDemoData({
+          ...data,
+          recovery: { ...demoRecovery, status: 'done' },
+          handovers: [{ id: handoverId, handedAt: new Date().toISOString() }, ...data.handovers],
+        });
+        setRecovery({ ...demoRecovery, status: 'done' });
+        recordHandover(relays.find((item) => item.managerUserId === userId)?.id ?? 'demo-relay', handoverId);
+      } else {
+        const result = await apiPost<{ handover_id: string }>('/api/relays/handovers/complete', {
+          claim_id: claimId.trim(),
+          pass_code: passCode.trim(),
+          face_check: faceChecked ? 'ok' : 'ko',
+        });
+        recordHandover(relays.find((item) => item.managerUserId === userId)?.id ?? 'relay', result.handover_id);
+      }
       setDone(true);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'La remise a été refusée.');
@@ -109,10 +131,22 @@ export function ShopB() {
       setBusy(false);
     }
   };
-  if (done) return <Screen title="Remise enregistrée" footer={<Btn onClick={() => go('shopHome')}>Retour à l’accueil</Btn>}><Card className="space-y-2 text-center"><PackageCheck size={38} className="mx-auto text-baobab" /><h1 className="font-extrabold">Remise confirmée par le backend</h1><p className="text-sm text-slate2">La transaction a été clôturée dans GISNA.</p></Card></Screen>;
-  return <Screen title="Remettre une pièce" onBack={() => go('shopScan')} footer={<Btn icon={PackageCheck} loading={busy} disabled={!claimId.trim() || !passCode.trim() || !faceChecked} onClick={() => void complete()}>Confirmer la remise</Btn>}>
+  if (done) return <Screen title="Pièce restituée" footer={<Btn onClick={() => go('shopHome')}>Voir mes opérations</Btn>}><Card className="space-y-2 text-center"><PackageCheck size={38} className="mx-auto text-baobab" /><h1 className="font-extrabold">Remise confirmée</h1><p className="text-sm text-slate2">{isDemo ? 'Restitution simulée localement.' : 'La transaction a été clôturée dans GISNA.'}</p></Card></Screen>;
+  const useDemoPass = () => {
+    const pass = readDemoData().recovery;
+    if (!isDemo || !pass?.passCode || !pass.claimId) return;
+    setClaimId(pass.claimId);
+    setPassCode(pass.qrPayload ?? pass.passCode);
+    setError('');
+    setScanMessage('Pass local chargé. Vérifiez l’identité avant de continuer.');
+  };
+  return <Screen title="Restituer une pièce" step={confirming ? 2 : 1} onBack={() => confirming ? setConfirming(false) : go('shopScan')} footer={!confirming
+    ? <Btn icon={ShieldCheck} disabled={!claimId.trim() || !passCode.trim() || !faceChecked} onClick={() => setConfirming(true)}>Vérifier la restitution</Btn>
+    : <><Card className="text-sm text-slate2">Confirmez uniquement après avoir comparé l’identité du demandeur avec la pièce originale.</Card><Btn icon={PackageCheck} loading={busy} onClick={() => void complete()}>Confirmer la restitution</Btn><Btn v="outline" onClick={() => setConfirming(false)}>Revenir aux informations</Btn></>}>
     <p className="text-sm text-slate2">Le serveur vérifie que le Pass signé correspond à une réclamation payée et à un relais autorisé. Vérifiez l’identité sur la pièce originale avant de confirmer.</p>
     <Card className="space-y-3">
+      {isDemo && <Btn v="outline" onClick={useDemoPass}>Charger le Pass démo disponible</Btn>}
+      {confirming && <Card className="space-y-2 bg-baobab/5"><h2 className="font-extrabold">Confirmation de restitution</h2><p className="break-all text-sm">Réclamation : {claimId}</p><p className="text-sm">Pass présenté : {passCode ? 'Oui' : 'Non'}</p><p className="text-sm">Vérification visuelle de l’identité : confirmée</p></Card>}
       <div className="flex flex-wrap gap-2">
         {!scanning ? <Btn v="outline" icon={Camera} onClick={() => void startScan()}>Scanner le QR du Pass</Btn> : <Btn v="outline" icon={CameraOff} onClick={stopScan}>Arrêter le scan</Btn>}
       </div>
