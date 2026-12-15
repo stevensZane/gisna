@@ -24,6 +24,8 @@ Pour parcourir les simulations frontend sans backend, mettre `VITE_DEMO_MODE=tru
 
 - L'API ne publie pas de routes de catalogue pour les zones et types de pièces (`/api/relays/catalog/zones` et `/api/relays/catalog/document-types`); les formulaires qui en dépendent affichent donc l'erreur API et ne peuvent pas être soumis.
 - La demande OTP enregistre un défi mais ne retourne pas de code et n'envoie pas de SMS/WhatsApp dans le code backend fourni. Une intégration de livraison OTP est nécessaire pour se connecter.
+- L'authentification disponible est uniquement par OTP. Il n'existe pas de connexion par mot de passe ni de récupération/réinitialisation de mot de passe. La vérification OTP crée un compte citoyen si le numéro n'existe pas encore; il n'y a pas de route d'inscription distincte.
+- L'inscription affiche des documents juridiques provisoires fictifs. L'API ne reçoit ni ne conserve l'acceptation des CGU ou la preuve de consultation de la politique de confidentialité; ce parcours ne doit pas être utilisé en production avant l'ajout de documents validés et de leur persistance côté serveur.
 - Le backend des relais ne renvoie pas les coordonnées géographiques à l'interface; les distances ne sont calculables que pour les relais qui fournissent ces coordonnées.
 - Le numéro de paiement GISNA est facultatif (`VITE_GISNA_PAYMENT_PHONE`) et doit être renseigné uniquement après confirmation par GISNA. Les décisions administratives restent soumises aux permissions backend; le Pass dépend aussi du paiement, de la sécurisation du dépôt et des justificatifs requis.
 
