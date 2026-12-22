@@ -112,6 +112,16 @@ class User(TimestampMixin, Base):
         UUID(as_uuid=True), primary_key=True, default=generate_uuid7
     )
     phone_e164: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
+    password_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    failed_login_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+    locked_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     first_name: Mapped[str] = mapped_column(Text, nullable=False)
     last_name: Mapped[str] = mapped_column(Text, nullable=False)
     name_norm: Mapped[str] = mapped_column(Text, nullable=False)
@@ -216,13 +226,28 @@ class OtpChallenge(Base):
         CheckConstraint(
             "channel IN ('whatsapp', 'sms')", name="ck_otp_challenges_channel"
         ),
-        Index("ix_otp_challenges_phone_created", "phone_e164", "created_at"),
+        CheckConstraint(
+            "purpose IN ('registration', 'password_reset')",
+            name="ck_otp_challenges_purpose",
+        ),
+        Index(
+            "ix_otp_challenges_phone_purpose_created",
+            "phone_e164",
+            "purpose",
+            "created_at",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=generate_uuid7
     )
     phone_e164: Mapped[str] = mapped_column(Text, nullable=False)
+    purpose: Mapped[str] = mapped_column(
+        Text,
+        default="registration",
+        server_default=text("'registration'"),
+        nullable=False,
+    )
     code_hash: Mapped[str] = mapped_column(Text, nullable=False)
     channel: Mapped[str] = mapped_column(Text, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -231,6 +256,25 @@ class OtpChallenge(Base):
         DateTime(timezone=True), nullable=True
     )
     ip: Mapped[str | None] = mapped_column(CIDR, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class LoginAttempt(Base):
+    __tablename__ = "login_attempts"
+    __table_args__ = (
+        Index("ix_login_attempts_phone_hmac_created", "phone_hmac", "created_at"),
+        Index("ix_login_attempts_ip_created", "ip", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=generate_uuid7
+    )
+    phone_hmac: Mapped[str] = mapped_column(Text, nullable=False)
+    ip: Mapped[str | None] = mapped_column(CIDR, nullable=True)
+    succeeded: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )

@@ -23,6 +23,8 @@
       --patch-bg: #fef3c7;
       --put: #4338ca;
       --put-bg: #e0e7ff;
+      --delete: #b91c1c;
+      --delete-bg: #fee2e2;
     }
 
     * {
@@ -181,6 +183,7 @@
     .method.POST { color: var(--post); background: var(--post-bg); }
     .method.PATCH { color: var(--patch); background: var(--patch-bg); }
     .method.PUT { color: var(--put); background: var(--put-bg); }
+    .method.DELETE { color: var(--delete); background: var(--delete-bg); }
 
     .path {
       font-family: monospace;
@@ -303,7 +306,7 @@
       <section id="endpoints" class="card">
         <h2>Catalogue des endpoints</h2>
         <div class="toolbar">
-          <input id="searchInput" type="search" placeholder="Filtrer par chemin, role ou action (ex: claim, payment, nin, relay, upload, me)..." />
+          <input id="searchInput" type="search" placeholder="Filtrer par chemin, role ou action (ex: claim, payment, nin, relay, upload, me, document)..." />
           <button class="filter-btn active" data-group="ALL">Tout</button>
           <button class="filter-btn" data-group="AUTH">Auth &amp; Compte</button>
           <button class="filter-btn" data-group="RELAYS">Relais &amp; Candidatures</button>
@@ -869,6 +872,42 @@
         desc: "Passe un point relais en actif, suspendu ou ferme.",
         body: { status: "actif" },
         response: { relay_id: "<uuid>", status: "actif" }
+      },
+      {
+        group: "ADMIN",
+        method: "GET",
+        path: "/api/admin/document-types",
+        auth: "admin_support, admin_finance ou admin_viewer",
+        desc: "Liste les types de documents (filtrable par active et country_code).",
+        body: null,
+        response: [{ id: "<uuid>", code: "CNI", label_fr: "Carte nationale d'identite", label_wo: null, active: true, country_code: "SN" }]
+      },
+      {
+        group: "ADMIN",
+        method: "POST",
+        path: "/api/admin/document-types",
+        auth: "admin_support",
+        desc: "Cree un nouveau type de document (code normalise en majuscules, 409 si doublon).",
+        body: { code: "PASSEPORT", label_fr: "Passeport", label_wo: null, active: true, country_code: "SN" },
+        response: { id: "<uuid>", code: "PASSEPORT", label_fr: "Passeport", label_wo: null, active: true, country_code: "SN" }
+      },
+      {
+        group: "ADMIN",
+        method: "PATCH",
+        path: "/api/admin/document-types/{doc_type_id}",
+        auth: "admin_support",
+        desc: "Met a jour partiellement un type de document existant.",
+        body: { label_fr: "Carte d'identite numerique", active: true },
+        response: { id: "<uuid>", code: "CNI", label_fr: "Carte d'identite numerique", label_wo: null, active: true, country_code: "SN" }
+      },
+      {
+        group: "ADMIN",
+        method: "DELETE",
+        path: "/api/admin/document-types/{doc_type_id}",
+        auth: "admin_support",
+        desc: "Desactive un type de document (active = false) pour preserver l'integrite des cles etrangeres.",
+        body: null,
+        response: { id: "<uuid>", code: "CNI", active: false }
       },
       {
         group: "ADMIN",
