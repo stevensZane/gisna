@@ -1,4 +1,3 @@
-# backend/app/schemas/relays.py
 from datetime import datetime
 import uuid
 
@@ -17,6 +16,16 @@ class RelayCreateIn(BaseModel):
     hours: dict | None = None
 
 
+class RelayAgreementOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    version: str
+    file_key: str
+    signed_at: datetime
+    expires_at: datetime | None = None
+
+
 class RelayOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -25,11 +34,14 @@ class RelayOut(BaseModel):
     zone_id: uuid.UUID
     address: str
     landmark: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
     hours: dict | None = None
     status: RelayStatus
     manager_user_id: uuid.UUID
     approved_at: datetime | None = None
     created_at: datetime
+    agreements: list[RelayAgreementOut] = Field(default_factory=list)
 
 
 class HandoverCompleteIn(BaseModel):

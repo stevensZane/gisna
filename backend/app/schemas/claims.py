@@ -1,4 +1,3 @@
-# backend/app/schemas/claims.py
 from datetime import date, datetime
 import uuid
 
@@ -55,6 +54,7 @@ class ClaimOut(BaseModel):
 class NinVerifyIn(BaseModel):
     nin_last4: str = Field(..., min_length=4, max_length=4, pattern=r"^\d{4}$")
 
+
 class ClaimStatusOut(BaseModel):
     claim_id: uuid.UUID
     claim_status: str
@@ -64,17 +64,21 @@ class ClaimStatusOut(BaseModel):
     pass_available: bool
     pass_expires_at: datetime | None = None
 
+
 class ClaimProofCreateIn(BaseModel):
     type: str
     file_key: str
 
+
 class ClaimProofOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
     id: uuid.UUID
     claim_id: uuid.UUID
     type: str
     file_key: str | None = None
     status: str
+
 
 class ClaimPassOut(BaseModel):
     claim_id: uuid.UUID

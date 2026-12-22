@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
+from app.core.security import hash_secret
 from app.models.enums import (
     EnvelopeStatus,
     FoundReportStatus,
@@ -29,6 +30,8 @@ from app.models.models import (
     UserRole,
     Zone,
 )
+
+DEFAULT_SEED_PASSWORD = "GisnaTestPassword123!"
 
 
 def _utc_now() -> datetime:
@@ -62,11 +65,14 @@ def _get_or_create_user(
     first_name: str,
     last_name: str,
     now: datetime,
+    password: str = DEFAULT_SEED_PASSWORD,
 ) -> User:
     user = db.scalar(select(User).where(User.phone_e164 == phone_e164))
     if user is None:
         user = User(
             phone_e164=phone_e164,
+            password_hash=hash_secret(password),
+            password_updated_at=now,
             first_name=first_name,
             last_name=last_name,
             name_norm=_norm(f"{first_name} {last_name}"),
@@ -77,6 +83,9 @@ def _get_or_create_user(
         )
         db.add(user)
         db.flush()
+    elif user.password_hash is None:
+        user.password_hash = hash_secret(password)
+        user.password_updated_at = now
     return user
 
 
@@ -309,8 +318,15 @@ def run_seed() -> None:
 
         db.commit()
         print("[SEED] Donnees initiales GISNA pretes.")
-        print("Comptes de test : +221770000001 (support), +221770000002 (finance), +221770000003 (relais), +221770000004 (trouveur), +221770000005 (demandeur)")
-        print("Piece securisee de test : Cheikh Diop | naissance: 1996-05-14 | nin_last4: 4821 | code depot: DEP-SEED01")
+        print(
+            "Comptes de test : +221770000001 (support), +221770000002 (finance), "
+            "+221770000003 (relais), +221770000004 (trouveur), +221770000005 (demandeur)"
+        )
+        print(f"Mot de passe de test : {DEFAULT_SEED_PASSWORD}")
+        print(
+            "Piece securisee de test : Cheikh Diop | naissance: 1996-05-14 | "
+            "nin_last4: 4821 | code depot: DEP-SEED01"
+        )
     finally:
         db.close()
 

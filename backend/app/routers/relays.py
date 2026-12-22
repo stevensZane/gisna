@@ -136,6 +136,43 @@ def _get_manager_relay(db: Session, user_id: uuid.UUID, only_active: bool = Fals
         )
     return relay
 
+from geoalchemy2.shape import to_shape
+from app.schemas.relays import RelayAgreementOut
+
+def _serialize_relay(db: Session, relay: RelayPoint) -> RelayOut:
+    lat: float | None = None
+    lon: float | None = None
+    if relay.geom is not None:
+        try:
+            shape = to_shape(relay.geom)
+            lon = float(shape.x)
+            lat = float(shape.y)
+        except Exception:
+            lat = None
+            lon = None
+
+    agreements = db.scalars(
+        select(RelayAgreement)
+        .where(RelayAgreement.relay_id == relay.id)
+        .order_by(desc(RelayAgreement.signed_at))
+    ).all()
+
+    return RelayOut(
+        id=relay.id,
+        name=relay.name,
+        zone_id=relay.zone_id,
+        address=relay.address,
+        landmark=relay.landmark,
+        latitude=lat,
+        longitude=lon,
+        hours=relay.hours,
+        status=RelayStatus(relay.status),
+        manager_user_id=relay.manager_user_id,
+        approved_at=relay.approved_at,
+        created_at=relay.created_at,
+        agreements=[RelayAgreementOut.model_validate(a) for a in agreements],
+    )
+
 
 @router.get("", response_model=list[RelayOut])
 def list_relays(

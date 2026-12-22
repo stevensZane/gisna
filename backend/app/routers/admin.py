@@ -23,6 +23,7 @@ from app.models.models import (
     AuditLog,
     Claim,
     ClaimProof,
+    DocumentType,
     FoundReport,
     Incident,
     Payment,
@@ -54,6 +55,21 @@ class AdminDecisionIn(BaseModel):
 
 class PayoutMarkPaidIn(BaseModel):
     provider_ref: str | None = None
+
+class DocumentTypeCreateIn(BaseModel):
+    code: str
+    label_fr: str
+    label_wo: str | None = None
+    active: bool = True
+    country_code: str = "SN"
+
+
+class DocumentTypeUpdateIn(BaseModel):
+    code: str | None = None
+    label_fr: str | None = None
+    label_wo: str | None = None
+    active: bool | None = None
+    country_code: str | None = None
 
 
 def _utc_now() -> datetime:
@@ -715,3 +731,172 @@ def run_data_purge(
         skipped_open_incidents=skipped_incidents,
         executed_at=now,
     )
+
+@router.get("/document-types", response_model=list[dict])
+def list_admin_document_types(
+    active: bool | None = Query(default=None),
+    country_code: str | None = Query(default=None),
+    _: User = Depends(
+        require_roles(
+            RoleCode.ADMIN_SUPPORT.value,
+            RoleCode.ADMIN_FINANCE.value,
+            RoleCode.ADMIN_VIEWER.value,
+        )
+    ),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Liste tous les types de documents."""
+    stmt = select(DocumentType)
+    if active is not None:
+        stmt = stmt.where(DocumentType.active == active)
+    if country_code:
+        stmt = stmt.where(DocumentType.country_code == country_code.strip().upper())
+    items = db.scalars(stmt.order_by(DocumentType.code)).all()
+    return [
+        {
+            "id": str(dt.id),
+            "code": dt.code,
+            "label_fr": dt.label_fr,
+            "label_wo": dt.label_wo,
+            "active": dt.active,
+            "country_code": dt.country_code,
+        }
+        for dt in items
+    ]
+
+
+@router.post("/document-types", status_code=status.HTTP_201_CREATED, response_model=dict)
+def create_document_type(
+    payload: DocumentTypeCreateIn,
+    current_user: User = Depends(require_roles(RoleCode.ADMIN_SUPPORT.value)),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Cree un nouveau type de document."""
+    code = payload.code.strip().upper()
+    existing = db.scalar(select(DocumentType).where(DocumentType.code == code))
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Le type de document '{code}' existe deja",
+        )
+
+    dt = DocumentType(
+        code=code,
+        label_fr=payload.label_fr.strip(),
+        label_wo=payload.label_wo.strip() if payload.label_wo else None,
+        active=payload.active,
+        country_code=payload.country_code.strip().upper(),
+    )
+    db.add(dt)
+    db.flush()
+    db.add(
+        AuditLog(
+            actor_user_id=current_user.id,
+            action="document_type_created",
+            entity_type="document_type",
+            entity_id=dt.id,
+            diff={"code": dt.code, "label_fr": dt.label_fr, "active": dt.active},
+            occurred_at=_utc_now(),
+        )
+    )
+    db.commit()
+    db.refresh(dt)
+    return {
+        "id": str(dt.id),
+        "code": dt.code,
+        "label_fr": dt.label_fr,
+        "label_wo": dt.label_wo,
+        "active": dt.active,
+        "country_code": dt.country_code,
+    }
+
+
+@router.patch("/document-types/{doc_type_id}", response_model=dict)
+def update_document_type(
+    doc_type_id: uuid.UUID,
+    payload: DocumentTypeUpdateIn,
+    current_user: User = Depends(require_roles(RoleCode.ADMIN_SUPPORT.value)),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Met a jour un type de document existant."""
+    dt = db.scalar(select(DocumentType).where(DocumentType.id == doc_type_id))
+    if dt is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Type de document introuvable",
+        )
+
+    updates = payload.model_dump(exclude_unset=True)
+    if "code" in updates and updates["code"] is not None:
+        new_code = updates["code"].strip().upper()
+        conflict = db.scalar(
+            select(DocumentType).where(
+                DocumentType.code == new_code,
+                DocumentType.id != dt.id,
+            )
+        )
+        if conflict is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Le code '{new_code}' est deja utilise",
+            )
+        dt.code = new_code
+
+    if "label_fr" in updates and updates["label_fr"] is not None:
+        dt.label_fr = updates["label_fr"].strip()
+    if "label_wo" in updates:
+        dt.label_wo = updates["label_wo"].strip() if updates["label_wo"] else None
+    if "active" in updates and updates["active"] is not None:
+        dt.active = updates["active"]
+    if "country_code" in updates and updates["country_code"] is not None:
+        dt.country_code = updates["country_code"].strip().upper()
+
+    db.add(
+        AuditLog(
+            actor_user_id=current_user.id,
+            action="document_type_updated",
+            entity_type="document_type",
+            entity_id=dt.id,
+            diff=updates,
+            occurred_at=_utc_now(),
+        )
+    )
+    db.commit()
+    db.refresh(dt)
+    return {
+        "id": str(dt.id),
+        "code": dt.code,
+        "label_fr": dt.label_fr,
+        "label_wo": dt.label_wo,
+        "active": dt.active,
+        "country_code": dt.country_code,
+    }
+
+
+@router.delete("/document-types/{doc_type_id}", response_model=dict)
+def delete_document_type(
+    doc_type_id: uuid.UUID,
+    current_user: User = Depends(require_roles(RoleCode.ADMIN_SUPPORT.value)),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Desactive un type de document (ou le supprime s'il n'est reference nulle part)."""
+    dt = db.scalar(select(DocumentType).where(DocumentType.id == doc_type_id))
+    if dt is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Type de document introuvable",
+        )
+
+    dt.active = False
+    db.add(
+        AuditLog(
+            actor_user_id=current_user.id,
+            action="document_type_deactivated",
+            entity_type="document_type",
+            entity_id=dt.id,
+            diff={"active": False},
+            occurred_at=_utc_now(),
+        )
+    )
+    db.commit()
+    return {"id": str(dt.id), "code": dt.code, "active": dt.active}

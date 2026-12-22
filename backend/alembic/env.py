@@ -15,11 +15,65 @@ if config.config_file_name is not None:
 config.set_main_option("sqlalchemy.url", settings.get_database_url())
 target_metadata = Base.metadata
 
+POSTGIS_SYSTEM_TABLES = {
+    "spatial_ref_sys",
+    "geography_columns",
+    "geometry_columns",
+    "raster_columns",
+    "raster_overviews",
+    "topology",
+    "layer",
+    "geocode_settings",
+    "geocode_settings_default",
+    "loader_lookuptables",
+    "loader_platform",
+    "loader_variables",
+    "pagc_gaz",
+    "pagc_lex",
+    "pagc_rules",
+    "state_lookup",
+    "street_type_lookup",
+    "secondary_unit_lookup",
+    "direction_lookup",
+    "place_lookup",
+    "county_lookup",
+    "countysub_lookup",
+    "zip_lookup",
+    "zip_lookup_all",
+    "zip_lookup_base",
+    "zip_state",
+    "zip_state_loc",
+}
+
+TIGER_PREFIXES = (
+    "tiger_",
+    "addr",
+    "bg",
+    "county",
+    "cousub",
+    "edges",
+    "faces",
+    "featnames",
+    "place",
+    "state",
+    "tabblock",
+    "tract",
+    "zcta",
+)
+
+
+def include_name(name, type_, parent_names):
+    """Limite l'inspection Alembic au schema public."""
+    if type_ == "schema":
+        return name in (None, "public")
+    return True
+
 
 def include_object(object_, name, type_, reflected, compare_to):
-    """Exclut les tables internes PostGIS de la detection Alembic."""
-    if type_ == "table" and name in {"spatial_ref_sys", "geography_columns", "geometry_columns"}:
-        return False
+    """Exclut les tables internes PostGIS et TIGER de la detection Alembic."""
+    if type_ == "table":
+        if name in POSTGIS_SYSTEM_TABLES or name.startswith(TIGER_PREFIXES):
+            return False
     return True
 
 
@@ -30,6 +84,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        include_name=include_name,
         include_object=include_object,
         compare_type=True,
     )
@@ -49,6 +104,7 @@ def run_migrations_online() -> None:
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
+            include_name=include_name,
             include_object=include_object,
             compare_type=True,
         )
