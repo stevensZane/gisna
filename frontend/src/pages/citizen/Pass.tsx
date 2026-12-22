@@ -44,14 +44,14 @@ export function Pass() {
       <Card className="text-center space-y-3 border-2 border-baobab">
         <Chip><Lock size={13} className="mr-1.5" />{t('secured')}</Chip>
         <div className="flex justify-center"><Qr text={recovery.qrPayload ?? recovery.passCode} size={210} /></div>
-        <p className="text-sm text-slate2">Pass signé par GISNA. {t('passS')}</p>
+        <p className="text-sm text-slate2">Montrez ce QR au responsable du Point Relais. S’il ne peut pas le scanner, donnez-lui la référence et le code ci-dessous.</p>
         {expiresAt && <p className="text-sm font-bold text-teranga">Valable jusqu’au {expiresAt.toLocaleDateString('fr-FR')} · {remainingDays} jour(s) restant(s)</p>}
         {isDemo && <p className="text-xs text-slate2">Pass fictif réservé à la démonstration locale.</p>}
       </Card>
       <Card className="space-y-3">
-        <h2 className="font-extrabold">Informations à transmettre au relais</h2>
-        <div><p className="mb-1 text-xs font-bold text-slate2">Identifiant de réclamation</p><div className="flex items-center gap-2"><code className="min-w-0 flex-1 select-all break-all text-xs">{recovery.claimId}</code><button type="button" title="Copier l’identifiant" aria-label="Copier l’identifiant de réclamation" onClick={() => void copyValue('Identifiant', recovery.claimId ?? '')} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line bg-white text-baobab"><Copy size={18} /></button></div></div>
-        <div><p className="mb-1 text-xs font-bold text-slate2">Pass signé</p><div className="flex items-start gap-2"><code className="min-w-0 flex-1 select-all break-all text-xs">{recovery.passCode}</code><button type="button" title="Copier le Pass" aria-label="Copier le Pass signé" onClick={() => void copyValue('Pass', recovery.passCode ?? '')} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line bg-white text-baobab"><Copy size={18} /></button></div></div>
+        <h2 className="font-extrabold">À lire au responsable si besoin</h2>
+        <div><p className="mb-1 text-xs font-bold text-slate2">Code du Pass</p><div className="flex items-start gap-2"><code className="min-w-0 flex-1 select-all break-all text-base font-bold">{recovery.passCode}</code><button type="button" title="Copier le code" aria-label="Copier le code du Pass" onClick={() => void copyValue('Code', recovery.passCode ?? '')} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line bg-white text-baobab"><Copy size={18} /></button></div></div>
+        <div><p className="mb-1 text-xs font-bold text-slate2">Référence du dossier</p><div className="flex items-center gap-2"><code className="min-w-0 flex-1 select-all break-all text-xs">{recovery.claimId}</code><button type="button" title="Copier la référence" aria-label="Copier la référence du dossier" onClick={() => void copyValue('Référence', recovery.claimId ?? '')} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line bg-white text-baobab"><Copy size={18} /></button></div></div>
         {copied && <p role="status" className="text-xs text-slate2">{copied}</p>}
       </Card>
       <div className="rounded-2xl border-2 border-yellow-400 bg-yellow-50 p-4 flex gap-3"><AlertTriangle className="shrink-0 text-yellow-600" size={24} /><p className="text-sm font-bold leading-snug">{t('warn')}</p></div>

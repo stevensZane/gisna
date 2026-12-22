@@ -30,7 +30,7 @@ export function Queue({ kind }: { kind: 'pay' | 'proof' }) {
       {error && <p role="alert" className="text-sm text-coral">{error}</p>}
       {!list.length && <Card className="py-10 text-center font-semibold text-slate2">{t('nothing')}</Card>}
       <div className="grid gap-3 md:grid-cols-2">{list.map((proof) => <Card key={proof.id} className="space-y-3">
-        <div><p className="font-extrabold">Justificatif · {proof.type}</p><p className="mt-1 break-all text-xs text-slate2">Réclamation {proof.claimId}</p><p className="mt-1 text-xs text-slate2">État : {proof.status}</p></div>
+        <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-slate2">Justificatif</p><p className="mt-1 font-semibold">{proof.type.replaceAll('_', ' ')}</p><p className="mt-1 text-sm text-slate2">Dossier ···{proof.claimId.slice(-6)}</p></div><Chip tone={proof.status === 'ok' || proof.status === 'approved' || proof.status === 'valide' ? 'green' : proof.status === 'ko' || proof.status === 'rejected' || proof.status === 'rejete' ? 'red' : 'gold'}>{proof.status === 'pending' ? 'À revoir' : proof.status === 'ok' || proof.status === 'valide' || proof.status === 'approved' ? 'Validé' : proof.status === 'ko' || proof.status === 'rejete' || proof.status === 'rejected' ? 'Refusé' : proof.status}</Chip></div>
         {proof.status === 'pending' && canReview && <div className="grid grid-cols-2 gap-2"><Btn v="outline" loading={busyId === proof.id} icon={XCircle} onClick={() => void reviewProof(proof.id, false)}>{t('reject')}</Btn><Btn loading={busyId === proof.id} icon={Check} onClick={() => void reviewProof(proof.id, true)}>{t('approve')}</Btn></div>}
         {proof.status === 'pending' && !canReview && <p className="text-xs text-slate2">Le rôle Support ou Finance peut décider de ce justificatif.</p>}
       </Card>)}</div>
@@ -43,7 +43,6 @@ export function Queue({ kind }: { kind: 'pay' | 'proof' }) {
     setError('');
     try {
       await decide('pay', id, approved);
-      setFilter('done');
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'La décision a échoué.');
     } finally {
@@ -58,7 +57,7 @@ export function Queue({ kind }: { kind: 'pay' | 'proof' }) {
       {error && <p role="alert" className="text-sm text-coral">{error}</p>}
       {!list.length && <Card className="py-10 text-center font-semibold text-slate2">{t('nothing')}</Card>}
       <div className="grid gap-3 md:grid-cols-2">{list.map((payment) => <Card key={payment.id} className="space-y-3">
-        <div className="flex items-start justify-between gap-2"><div><p className="break-all font-extrabold">Paiement {payment.id.slice(0, 8)}</p><p className="mt-1 text-sm text-slate2">{N(payment.amount)} FCFA · {payment.method}</p><p className="break-all text-sm text-slate2">Réf. {payment.ref}</p><p className="text-xs text-slate2">{payment.when}</p></div>{payment.status !== 'pending' && <Chip tone={payment.status === 'ok' ? 'green' : 'red'}>{payment.status === 'ok' ? t('approved') : t('rejected')}</Chip>}</div>
+        <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-slate2">{payment.method}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{N(payment.amount)} <span className="text-sm">FCFA</span></p><p className="mt-2 break-all text-sm text-slate2">Réf. {payment.ref}</p><p className="text-xs text-slate2">{payment.when}</p></div>{payment.status !== 'pending' && <Chip tone={payment.status === 'ok' ? 'green' : 'red'}>{payment.status === 'ok' ? t('approved') : t('rejected')}</Chip>}</div>
         {payment.status === 'pending' && roleCodes.includes('admin_finance') && <div className="grid grid-cols-2 gap-2"><Btn v="outline" loading={busyId === payment.id} icon={XCircle} onClick={() => void review(payment.id, false)}>{t('reject')}</Btn><Btn loading={busyId === payment.id} icon={Check} onClick={() => void review(payment.id, true)}>{t('approve')}</Btn></div>}
         {payment.status === 'pending' && !roleCodes.includes('admin_finance') && <p className="text-xs text-slate2">Seul le rôle Finance peut décider de ce paiement.</p>}
       </Card>)}</div>

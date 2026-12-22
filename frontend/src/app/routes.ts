@@ -27,6 +27,7 @@ export const ROUTES: Record<ScreenKey, { path: string; mode: Mode }> = {
   a_proofs: { path: '/admin/justificatifs', mode: 'admin' },
   a_map: { path: '/admin/carte', mode: 'admin' },
   a_payouts: { path: '/admin/versements', mode: 'admin' },
+  a_docs: { path: '/admin/documents', mode: 'admin' },
   a_options: { path: '/admin/options', mode: 'admin' },
 };
 

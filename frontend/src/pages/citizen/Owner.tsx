@@ -3,12 +3,13 @@ import { Banknote, CheckCircle2, ChevronRight, Copy, ImagePlus, Lock, Search, Sm
 import { useA, useVk } from '@/context/AppContext';
 import { apiGet, apiPost, uploadPrivateFile } from '@/lib/api';
 import { DEMO_DOCUMENTS, DEMO_RELAYS, DEMO_ZONES, demoId, readDemoData, saveDemoData } from '@/lib/demo';
+import { identifierForDocument, sanitizeDocumentSuffix, type DocumentCatalogItem } from '@/lib/documentIdentifier';
 import { Btn, Card, Choice, Label } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 import type { Payment } from '@/types';
 
-type CatalogItem = { id: string; code?: string; label_fr?: string; name?: string; level?: string };
-type SearchResponse = { search_id: string; result: 'none' | 'one' | 'several'; match: { found_report_id: string; relay_id: string; document_type_id: string; status: string } | null };
+type CatalogItem = DocumentCatalogItem & { name?: string; level?: string };
+type SearchResponse = { search_id: string; result: 'none' | 'one' | 'several'; message?: string; match_level?: 'none' | 'possible' | 'strong'; match: { found_report_id: string; relay_id: string; document_type_id: string; status: string; requires_nin?: boolean; requires_suffix?: boolean } | null };
 type ClaimResponse = { id: string; status: string };
 type PaymentResponse = { id: string; claim_id: string; amount_xof: number; provider: string; reference: string; status: string };
 const PAYMENT_PHONE = import.meta.env.VITE_GISNA_PAYMENT_PHONE as string | undefined;
@@ -22,10 +23,9 @@ export function Owner() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [birthDate, setBirthDate] = useState('');
-  const [expiryMonth, setExpiryMonth] = useState('');
-  const [expiryYear, setExpiryYear] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
   const [lostDate, setLostDate] = useState('');
-  const [ninLast4, setNinLast4] = useState('');
+  const [documentSuffix, setDocumentSuffix] = useState('');
   const [provider, setProvider] = useState<'wave' | 'orange_money' | null>(null);
   const [reference, setReference] = useState('');
   const [proof, setProof] = useState<File | null>(null);
@@ -78,15 +78,23 @@ export function Owner() {
         const fixtureMatches = documentId === 'demo-cni'
           && firstName.trim().toLocaleLowerCase('fr') === 'cheikh'
           && lastName.trim().toLocaleLowerCase('fr') === 'diop'
-          && birthDate === '1996-05-14';
+          && birthDate === '1996-05-14'
+          && expiryDate === '2031-05-14'
+          && documentSuffix === '4821';
         result = {
           search_id: demoId('search'),
           result: fixtureMatches ? 'one' : 'none',
+          match_level: fixtureMatches ? 'strong' : 'none',
+          message: fixtureMatches
+            ? 'Nous avons identifié une pièce correspondant aux informations renseignées.'
+            : 'Aucune pièce correspondante pour le moment. Vérifiez les informations saisies et réessayez.',
           match: fixtureMatches ? {
             found_report_id: 'demo-seed-report',
             relay_id: DEMO_RELAYS[0].id ?? '',
             document_type_id: 'demo-cni',
             status: 'securise',
+            requires_nin: false,
+            requires_suffix: false,
           } : null,
         };
       } else {
@@ -95,14 +103,16 @@ export function Owner() {
           first_name: firstName.trim(),
           last_name: lastName.trim(),
           birth_date: birthDate,
+          expiration_date: expiryDate,
+          document_suffix: documentSuffix,
+          nin_last4: identifierForDocument(documents.find((item) => item.id === documentId))?.charset === 'digits' ? documentSuffix : null,
           zone_id: zoneId || null,
           lost_on: lostDate || null,
-          attributes: { expiration_month: expiryMonth, expiration_year: expiryYear },
+          attributes: { expiration_date: expiryDate },
         });
       }
       setSearchResult(result);
       setStep(2);
-      if (result.result === 'several') setError('Plusieurs pièces correspondent. Précisez la zone de recherche.');
     } catch (searchError) {
       setError(searchError instanceof Error ? searchError.message : 'La recherche a échoué.');
     } finally {
@@ -116,7 +126,6 @@ export function Owner() {
     setError('');
     try {
       if (isDemo) {
-        if (ninLast4 !== '4821') throw new Error('Pour la pièce de démonstration Cheikh Diop, saisissez 4821.');
         setClaimId(demoId('claim'));
       } else {
         const claim = await apiPost<ClaimResponse>('/api/claims', {
@@ -124,11 +133,10 @@ export function Owner() {
           found_report_id: searchResult.match.found_report_id,
         });
         setClaimId(claim.id);
-        await apiPost<ClaimResponse>(`/api/claims/${claim.id}/verify-nin`, { nin_last4: ninLast4 });
       }
       setStep(3);
     } catch (verifyError) {
-      setError(verifyError instanceof Error ? verifyError.message : 'La vérification du NIN a échoué.');
+      setError(verifyError instanceof Error ? verifyError.message : 'La demande n’a pas pu être ouverte.');
     } finally {
       setBusy(false);
     }
@@ -202,36 +210,39 @@ export function Owner() {
     ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type) && file.size <= 5 * 1024 * 1024;
   const relayName = relays.find((relay) => relay.id === searchResult?.match?.relay_id)?.name ?? 'Point Relais GISNA';
   const selectedDoc = documents.find((item) => item.id === documentId);
+  const identifier = identifierForDocument(selectedDoc);
+  const suffixReady = !identifier || documentSuffix.length === identifier.length;
+  const reliableMatch = searchResult?.result === 'one' && searchResult.match_level !== 'possible';
 
   return (
     <Screen title="Rechercher une pièce perdue" step={step} onBack={() => step === 1 ? go('home') : setStep(step - 1)}
       footer={step === 1
-        ? <Btn icon={Search} loading={busy} disabled={!documentId || !firstName.trim() || !lastName.trim() || !birthDate || !expiryMonth || expiryYear.length !== 4} onClick={() => void runSearch()}>Rechercher</Btn>
-        : step === 2 && searchResult?.result === 'one'
-          ? <Btn icon={Lock} loading={busy} disabled={ninLast4.length !== 4} onClick={() => void verifyNin()}>Vérifier les 4 chiffres</Btn>
+        ? <Btn icon={Search} loading={busy} disabled={!documentId || !firstName.trim() || !lastName.trim() || !birthDate || !expiryDate || !suffixReady} onClick={() => void runSearch()}>Rechercher</Btn>
+        : step === 2 && reliableMatch
+          ? <Btn icon={Lock} loading={busy} onClick={() => void verifyNin()}>Continuer</Btn>
           : step === 2 ? <Btn v="outline" onClick={() => setStep(1)}>Modifier les critères</Btn>
             : <Btn icon={ChevronRight} loading={busy} disabled={!provider || reference.trim().length < 3 || !proof} onClick={() => void submitPayment()}>Soumettre la demande</Btn>}>
+      {error && <p role="alert" className="text-sm font-semibold text-coral">{error}</p>}
       {step === 1 && <>
-        <Card className="text-sm text-slate2">La recherche compare les informations aux pièces sécurisées. La date d’expiration complète les critères de recherche; elle n’est pas encore comparée par l’API actuelle.</Card>
-        {isDemo && <Card className="text-sm text-slate2"><strong>Cas test :</strong> Cheikh Diop · CNI · né le 14/05/1996. Saisissez ces valeurs pour tester une correspondance locale.</Card>}
-        <div><Label htmlFor="owner-document">Type de document</Label><select id="owner-document" className="fld" value={documentId} onChange={(event) => setDocumentId(event.target.value)}><option value="">Sélectionner</option>{documents.map((item) => <option key={item.id} value={item.id}>{item.label_fr}</option>)}</select></div>
+        <Card className="text-sm text-slate2">La recherche compare le type de document, le nom, la date de naissance, la date d’expiration et les 4 derniers caractères du numéro. La zone et la date de perte restent facultatives.</Card>
+        {isDemo && <Card className="text-sm text-slate2"><strong>Cas test :</strong> Cheikh Diop · CNI · né le 14/05/1996 · expire le 14/05/2031 · NIN 4821.</Card>}
+        <div><Label htmlFor="owner-document">Type de document</Label><select id="owner-document" className="fld" value={documentId} onChange={(event) => { setDocumentId(event.target.value); setDocumentSuffix(''); }}><option value="">Sélectionner</option>{documents.map((item) => <option key={item.id} value={item.id}>{item.label_fr}</option>)}</select></div>
         <div><Label htmlFor="owner-first">Prénom</Label><input id="owner-first" className="fld" autoComplete="given-name" value={firstName} onChange={(event) => setFirstName(event.target.value)} /></div>
         <div><Label htmlFor="owner-last">Nom</Label><input id="owner-last" className="fld" autoComplete="family-name" value={lastName} onChange={(event) => setLastName(event.target.value)} /></div>
-        <div className="grid grid-cols-2 gap-3"><div><Label htmlFor="owner-birth">Date de naissance</Label><input id="owner-birth" type="date" className="fld" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} /></div><div><Label htmlFor="owner-lost">Date de perte</Label><input id="owner-lost" type="date" className="fld" value={lostDate} onChange={(event) => setLostDate(event.target.value)} /></div></div>
-        <div className="grid grid-cols-2 gap-3"><div><Label htmlFor="owner-expiry-month">Mois d’expiration</Label><select id="owner-expiry-month" className="fld" value={expiryMonth} onChange={(event) => setExpiryMonth(event.target.value)}><option value="">Mois</option>{Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, '0')).map((month) => <option key={month} value={month}>{month}</option>)}</select></div><div><Label htmlFor="owner-expiry-year">Année d’expiration</Label><input id="owner-expiry-year" className="fld" inputMode="numeric" maxLength={4} placeholder="2030" value={expiryYear} onChange={(event) => setExpiryYear(event.target.value.replace(/\D/g, '').slice(0, 4))} /></div></div>
-        <div><Label htmlFor="owner-zone">Zone de perte</Label><select id="owner-zone" className="fld" value={zoneId} onChange={(event) => setZoneId(event.target.value)}><option value="">Toutes les zones</option>{zones.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.level})</option>)}</select></div>
+        <div className="grid grid-cols-2 gap-3"><div><Label htmlFor="owner-birth">Date de naissance</Label><input id="owner-birth" type="date" className="fld" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} /></div><div><Label htmlFor="owner-expiry">Date d’expiration</Label><input id="owner-expiry" type="date" className="fld" value={expiryDate} onChange={(event) => setExpiryDate(event.target.value)} /></div></div>
+        {identifier && <div><Label htmlFor="owner-suffix">{identifier.label}</Label><input id="owner-suffix" className="fld" inputMode={identifier.charset === 'digits' ? 'numeric' : 'text'} maxLength={identifier.length} placeholder={identifier.placeholder} value={documentSuffix} onChange={(event) => setDocumentSuffix(sanitizeDocumentSuffix(event.target.value, identifier))} /></div>}
+        <div className="grid grid-cols-2 gap-3"><div><Label htmlFor="owner-lost">Date de perte, facultative</Label><input id="owner-lost" type="date" className="fld" value={lostDate} onChange={(event) => setLostDate(event.target.value)} /></div><div><Label htmlFor="owner-zone">Zone de perte</Label><select id="owner-zone" className="fld" value={zoneId} onChange={(event) => setZoneId(event.target.value)}><option value="">Toutes les zones</option>{zones.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.level})</option>)}</select></div></div>
       </>}
-      {step === 2 && searchResult?.result === 'one' && <>
-        <Card className="space-y-2 text-center"><CheckCircle2 size={34} className="mx-auto text-baobab" /><h2 className="font-extrabold">Une correspondance a été trouvée</h2><p className="text-sm text-slate2">Une pièce correspondant à vos critères est sécurisée à {relayName}. Les informations du trouveur ne sont pas communiquées.</p></Card>
-        <div><Label htmlFor="owner-nin">4 derniers chiffres du NIN</Label><input id="owner-nin" className="fld text-center text-2xl tracking-[0.3em]" inputMode="numeric" maxLength={4} value={ninLast4} onChange={(event) => setNinLast4(event.target.value.replace(/\D/g, '').slice(0, 4))} /></div>
+      {step === 2 && reliableMatch && <>
+        <Card className="space-y-2 text-center"><CheckCircle2 size={34} className="mx-auto text-baobab" /><h2 className="font-extrabold">Correspondance fiable</h2><p className="text-sm text-slate2">{searchResult?.message ?? 'Nous avons identifié une pièce correspondant aux informations renseignées.'}</p><p className="text-sm text-slate2">La pièce est sécurisée à {relayName}. Les informations du trouveur ne sont pas communiquées.</p></Card>
       </>}
-      {step === 2 && searchResult?.result === 'none' && <Card className="space-y-3 text-center"><Search size={30} className="mx-auto text-slate2" /><h2 className="font-extrabold">Aucune correspondance pour le moment</h2><p className="text-sm text-slate2">Vous pouvez modifier vos critères ou consulter vos demandes ultérieurement.</p><Btn v="outline" onClick={() => go('pieces')}>Consulter mes demandes</Btn></Card>}
-      {step === 2 && searchResult?.result === 'several' && <Card className="space-y-2 text-center"><h2 className="font-extrabold">Plusieurs correspondances</h2><p className="text-sm text-slate2">Précisez la zone de perte pour affiner la recherche.</p></Card>}
+      {step === 2 && searchResult?.result === 'none' && <Card className="space-y-3 text-center"><Search size={30} className="mx-auto text-slate2" /><h2 className="font-extrabold">Aucune correspondance fiable</h2><p className="text-sm text-slate2">{searchResult?.message ?? 'Aucune pièce correspondante pour le moment. Vérifiez les informations saisies et réessayez.'}</p><Btn v="outline" onClick={() => go('pieces')}>Consulter mes demandes</Btn></Card>}
+      {step === 2 && (searchResult?.result === 'several' || searchResult?.match_level === 'possible') && <Card className="space-y-2 text-center"><h2 className="font-extrabold">Correspondance possible</h2><p className="text-sm text-slate2">{searchResult?.message ?? 'Nous avons trouvé une correspondance possible. Certaines informations nécessitent une vérification supplémentaire.'}</p></Card>}
       {step === 3 && <>
         <Card className="space-y-2"><div className="flex items-center gap-2 font-bold"><Banknote size={20} />Frais de récupération : 2 500 FCFA</div><p className="text-sm text-slate2">Après le paiement, joignez une capture d’écran et envoyez la demande au support. L’équipe GISNA vérifie le transfert avant l’émission du Pass.</p></Card>
-        <Card className="space-y-2"><h2 className="font-extrabold">Instructions de paiement</h2>{PAYMENT_PHONE
-          ? <><p className="text-sm text-slate2">Numéro GISNA à configurer par l’équipe : <strong className="text-ink">{PAYMENT_PHONE}</strong></p><Btn v="outline" icon={Copy} onClick={() => void copyPaymentPhone()}>{copied ? 'Numéro copié' : 'Copier le numéro'}</Btn></>
-          : <p className="text-sm text-slate2">Le numéro de paiement GISNA n’est pas configuré dans le frontend. Vérifiez le numéro officiel auprès de GISNA avant tout transfert.</p>}</Card>
+        <Card className="space-y-2"><h2 className="font-extrabold">Où envoyer les 2 500 FCFA</h2>{PAYMENT_PHONE
+          ? <><p className="text-sm text-slate2">Transférez le montant vers le numéro GISNA, puis indiquez la référence affichée par Wave ou Orange Money.</p><p className="select-text text-lg font-extrabold tracking-wide">{PAYMENT_PHONE}</p><Btn v="outline" icon={Copy} onClick={() => void copyPaymentPhone()}>{copied ? 'Numéro copié' : 'Copier le numéro'}</Btn></>
+          : <p className="text-sm text-slate2">Le numéro de réception GISNA n’est pas encore affiché. Demandez-le à GISNA avant d’envoyer de l’argent.</p>}</Card>
         <div className="grid grid-cols-2 gap-2"><Choice on={provider === 'wave'} onClick={() => setProvider('wave')} icon={Waves} title="Wave" /><Choice on={provider === 'orange_money'} onClick={() => setProvider('orange_money')} icon={Smartphone} title="Orange Money" /></div>
         <div><Label htmlFor="owner-payment-reference">Référence de transaction</Label><input id="owner-payment-reference" className="fld" autoComplete="off" value={reference} onChange={(event) => setReference(event.target.value.slice(0, 120))} /></div>
         <div><Label htmlFor="owner-payment-proof">Capture du paiement (image ou PDF, 5 Mo max.)</Label><label htmlFor="owner-payment-proof" className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-sm font-semibold"><ImagePlus size={18} />Joindre une capture</label><input id="owner-payment-proof" className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => {
@@ -246,7 +257,6 @@ export function Owner() {
         }} />{proof && <p className="mt-2 text-sm text-slate2">{proof.name}</p>}{proofPreview && proof?.type.startsWith('image/') && <img src={proofPreview} alt="Aperçu de la capture jointe" className="max-h-48 rounded-xl object-contain" />}</div>
       </>}
       {isDemo && step === 3 && <p className="text-xs font-semibold text-slate2">La recherche et la demande de démo restent dans ce navigateur. Aucun transfert, fichier ou paiement n’est envoyé.</p>}
-      {error && <p role="alert" className="text-sm font-semibold text-coral">{error}</p>}
       {selectedDoc && step === 2 && searchResult?.result === 'one' && <p className="text-center text-xs text-slate2">Type de document : {selectedDoc.label_fr}</p>}
     </Screen>
   );

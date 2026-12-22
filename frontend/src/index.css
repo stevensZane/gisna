@@ -21,8 +21,24 @@
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { scrollbar-width: none; }
   /* Mobile prototype frame; admin uses a wider frame. */
-  .phone { width: 390px; max-width: 100vw; height: min(844px, calc(100dvh - 60px)); }
-  .phone.wide { width: min(1040px, 100vw); height: min(760px, calc(100dvh - 60px)); }
+  .phone {
+    width: 390px;
+    max-width: 100vw;
+    height: min(844px, calc(100dvh - 60px));
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .phone.wide { width: min(1120px, 100vw); height: min(820px, calc(100dvh - 24px)); }
+  .phone input,
+  .phone textarea,
+  .phone select,
+  .phone code,
+  .phone .select-text {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
 }
 
 @layer utilities {

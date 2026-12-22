@@ -2,6 +2,7 @@ import { LogOut, MapPin } from 'lucide-react';
 import { useA, useVk } from '@/context/AppContext';
 import { findShopRelay } from '@/lib/relay';
 import { Card, Chip } from '@/components/ui/kit';
+import { Preferences } from '@/components/layout/Preferences';
 import { Screen } from '@/components/ui/Screen';
 
 export function ShopOptions() {
@@ -26,7 +27,12 @@ export function ShopOptions() {
         </Card> : <Card className="text-sm text-slate2">Aucune demande de Point Relais n’est associée à ce numéro.</Card>}
       </section>
 
-      <Card className="text-sm leading-relaxed text-slate2">L’édition des coordonnées et l’ajout de photos ne sont pas disponibles dans cette version.</Card>
+      <Card className="text-sm leading-relaxed text-slate2">Le nom, l’adresse et les horaires affichés ici viennent du dossier du Point Relais. Une fois le relais actif, ces informations ne se modifient pas depuis cet écran.</Card>
+
+      <section className="space-y-2.5">
+        <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-slate2">Préférences</h2>
+        <Preferences />
+      </section>
 
       <section className="space-y-2.5">
         <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-slate2">Compte</h2>

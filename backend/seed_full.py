@@ -2,6 +2,7 @@
 
 Depuis le dossier backend : ``python seed_full.py``.
 Les comptes utilisent des numeros fictifs reserves a la demonstration.
+Tous les comptes de ce jeu partagent le mot de passe de test de seed.py.
 """
 
 from datetime import date, datetime, timedelta, timezone
@@ -12,6 +13,9 @@ from geoalchemy2.elements import WKTElement
 from sqlalchemy import select
 
 from app.core.database import SessionLocal
+from app.core.security import hash_secret
+from seed import DEFAULT_SEED_PASSWORD
+from app.services.document_locks import ensure_default_nin_locks
 from app.models.enums import (
     ClaimStatus,
     EnvelopeStatus,
@@ -80,6 +84,8 @@ def get_user(db, number: str, first: str, last: str, now: datetime) -> User:
     if user is None:
         user = User(
             phone_e164=number,
+            password_hash=hash_secret(DEFAULT_SEED_PASSWORD),
+            password_updated_at=now,
             first_name=first,
             last_name=last,
             name_norm=norm(f"{first} {last}"),
@@ -90,6 +96,9 @@ def get_user(db, number: str, first: str, last: str, now: datetime) -> User:
         )
         db.add(user)
         db.flush()
+    elif user.password_hash is None:
+        user.password_hash = hash_secret(DEFAULT_SEED_PASSWORD)
+        user.password_updated_at = now
     return user
 
 
@@ -149,6 +158,10 @@ def run_seed_full() -> None:
             plateau = db.scalar(select(Zone).where(Zone.level == "quartier"))
         if not all((support, finance, manager, plateau)):
             raise RuntimeError("Le seed de base n'a pas cree les donnees GISNA attendues")
+        for account in (support, finance, manager):
+            if account.password_hash is None:
+                account.password_hash = hash_secret(DEFAULT_SEED_PASSWORD)
+                account.password_updated_at = now
 
         people = [
             ("006", "Mariama", "Ndiaye"), ("007", "Ousmane", "Fall"),
@@ -268,9 +281,12 @@ def run_seed_full() -> None:
                     document_type_id=doc_cycle[idx - 1].id, zone_found_id=quartiers[idx % len(quartiers)].id,
                     first_name_norm=norm(first), last_name_norm=norm(last),
                     attributes={"lieu_approx": quartiers[idx % len(quartiers)].name,
-                                "couleur": ["bleu", "noir", "marron", "rouge"][idx % 4]},
-                    tiebreak_hashes={"birth_date": hashed(f"199{idx % 10}-0{idx % 9 + 1}-1{idx % 8 + 1}")},
-                    verrou_enc=last4.encode("utf-8"), photo_key=f"seed_full/doc_{idx:03d}_blurred.jpg",
+                                "couleur": ["bleu", "noir", "marron", "rouge"][idx % 4],
+                                "expiration_date": f"203{idx % 4}-0{idx % 9 + 1}-1{idx % 8 + 1}"},
+                    tiebreak_hashes={"birth_date": hashed(f"199{idx % 10}-0{idx % 9 + 1}-1{idx % 8 + 1}"),
+                                     "document_suffix": hashed(last4)},
+                    verrou_enc=last4.encode("utf-8"),
+                    photo_key=f"seed_full/doc_{idx:03d}_blurred.jpg",
                     deposit_code=code, reward_choice=reward, status=status,
                     deposited_at=deposited, secured_at=secured,
                     a_risque_at=deposited + timedelta(days=1) if status == "a_risque" else None,
@@ -468,9 +484,11 @@ def run_seed_full() -> None:
                 relay_share_pct=20, finder_share_pct=40, platform_share_pct=40,
                 transfer_fee_xof=1000))
 
+        ensure_default_nin_locks(db)
         db.commit()
         print("[SEED FULL] Jeu de demonstration charge (multi-relais, depots, recherches, reclamations, paiements et remises).")
         print("Comptes citoyens supplementaires : +221770000006 a +221770000020")
+        print(f"Mot de passe de test commun : {DEFAULT_SEED_PASSWORD}")
         print("Codes de depot supplementaires : FULL-DEP-001 a FULL-DEP-018")
     except Exception:
         db.rollback()

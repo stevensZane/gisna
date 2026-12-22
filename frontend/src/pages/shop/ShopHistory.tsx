@@ -15,7 +15,7 @@ export function ShopHistory() {
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-baobab/10 text-baobab">{activity.local ? <RotateCcw size={19} /> : <PackageCheck size={19} />}</span>
       <div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-2"><strong className="text-sm">{activity.label}</strong><Chip tone={activity.status === 'Effectuée' ? 'green' : 'gold'}>{activity.status}</Chip></div><p className="mt-1 text-xs text-slate2">{activity.reference}</p><p className="mt-1 text-xs text-slate2">{formatActivityDate(activity.at)}{activity.local ? ' · enregistré sur cet appareil' : ''}</p></div>
     </Card>) : <Card className="text-sm text-slate2">Aucune opération datée n’est disponible.</Card>}
-    {!isDemo && <Card className="text-xs leading-relaxed text-slate2">Le backend fournit les dates de réception des pièces et cet appareil conserve les références des remises qu’il a enregistrées. L’API ne fournit pas encore un historique complet et partagé entre appareils.</Card>}
+    {!isDemo && <Card className="text-sm leading-relaxed text-slate2">Cet historique montre les réceptions connues et les remises faites sur cet appareil. Une remise enregistrée ailleurs peut ne pas apparaître ici.</Card>}
     {isDemo && <p className="text-center text-xs text-slate2">Historique fictif du mode de démonstration local.</p>}
     {error && <p role="alert" className="text-sm font-semibold text-coral">{error}</p>}
   </Screen>;

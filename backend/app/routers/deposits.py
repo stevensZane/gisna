@@ -1,7 +1,5 @@
 from datetime import datetime, timezone
-import hashlib
 import secrets
-import unicodedata
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -34,6 +32,8 @@ from app.schemas.deposits import (
     EnvelopeSecureOut,
     MyPiecesOut,
 )
+from app.services.document_locks import identifier_for_document_type, validate_document_suffix
+from app.services.document_matching import hash_tiebreak_value, normalize_expiration, normalize_name
 from deps import get_current_user, get_user_role_codes
 
 router = APIRouter()
@@ -41,20 +41,6 @@ router = APIRouter()
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _normalize_text(value: str) -> str:
-    lowered = value.strip().lower()
-    without_accents = "".join(
-        ch for ch in unicodedata.normalize("NFD", lowered) if unicodedata.category(ch) != "Mn"
-    )
-    tokens = sorted(part for part in without_accents.split() if part)
-    return " ".join(tokens)
-
-
-def _hash_tiebreak_value(raw_value: str) -> str:
-    cleaned = raw_value.strip().lower()
-    return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()
 
 
 def _generate_deposit_code(db: Session) -> str:
@@ -164,6 +150,15 @@ def create_deposit(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Type de document introuvable ou inactif",
         )
+    raw_suffix = payload.document_suffix or payload.nin_last4
+    identifier = identifier_for_document_type(db, doc_type)
+    try:
+        suffix = validate_document_suffix(identifier, raw_suffix) if identifier else None
+    except ValueError as suffix_error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(suffix_error),
+        ) from suffix_error
 
     relay = db.scalar(select(RelayPoint).where(RelayPoint.id == payload.relay_id))
     if relay is None:
@@ -173,8 +168,17 @@ def create_deposit(
         )
 
     now = _utc_now()
-    first_norm = _normalize_text(payload.first_name)
-    last_norm = _normalize_text(payload.last_name)
+    first_norm = normalize_name(payload.first_name)
+    last_norm = normalize_name(payload.last_name)
+    attributes = dict(payload.attributes or {})
+    expiration = normalize_expiration(attributes.get("expiration_date"))
+    if expiration:
+        attributes["expiration_date"] = expiration
+    tiebreak_hashes = {"birth_date": hash_tiebreak_value(payload.birth_date)}
+    if expiration:
+        tiebreak_hashes["expiration_date"] = hash_tiebreak_value(expiration)
+    if suffix:
+        tiebreak_hashes["document_suffix"] = hash_tiebreak_value(suffix)
 
     report = FoundReport(
         finder_id=current_user.id,
@@ -183,9 +187,9 @@ def create_deposit(
         zone_found_id=payload.zone_found_id,
         first_name_norm=first_norm,
         last_name_norm=last_norm,
-        attributes=payload.attributes,
-        tiebreak_hashes={"birth_date": _hash_tiebreak_value(payload.birth_date)},
-        verrou_enc=payload.nin_last4.encode("utf-8"),
+        attributes=attributes,
+        tiebreak_hashes=tiebreak_hashes,
+        verrou_enc=suffix.encode("utf-8") if suffix else None,
         photo_key=payload.photo_key,
         deposit_code=_generate_deposit_code(db),
         reward_choice=(

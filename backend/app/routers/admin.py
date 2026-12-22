@@ -43,6 +43,13 @@ from app.schemas.admin import (
     PurgeRunOut,
     RelayStatusUpdateIn,
 )
+from app.services.document_locks import (
+    identifier_for_document_type,
+    identifier_payload_from,
+    nin_document_type_ids,
+    set_document_identifier,
+    set_document_nin_lock,
+)
 from deps import get_current_user, require_roles
 
 router = APIRouter()
@@ -62,6 +69,10 @@ class DocumentTypeCreateIn(BaseModel):
     label_wo: str | None = None
     active: bool = True
     country_code: str = "SN"
+    requires_nin: bool = False
+    has_identifier: bool | None = None
+    identifier_label: str | None = None
+    identifier_charset: str | None = None
 
 
 class DocumentTypeUpdateIn(BaseModel):
@@ -70,6 +81,25 @@ class DocumentTypeUpdateIn(BaseModel):
     label_wo: str | None = None
     active: bool | None = None
     country_code: str | None = None
+    requires_nin: bool | None = None
+    has_identifier: bool | None = None
+    identifier_label: str | None = None
+    identifier_charset: str | None = None
+
+
+def _document_type_out(dt: DocumentType, locked_ids: set, db: Session) -> dict:
+    identifier = identifier_payload_from(identifier_for_document_type(db, dt))
+    return {
+        "id": str(dt.id),
+        "code": dt.code,
+        "label_fr": dt.label_fr,
+        "label_wo": dt.label_wo,
+        "active": dt.active,
+        "country_code": dt.country_code,
+        "requires_nin": dt.id in locked_ids,
+        "has_identifier": identifier is not None,
+        "identifier": identifier,
+    }
 
 
 def _utc_now() -> datetime:
@@ -752,17 +782,8 @@ def list_admin_document_types(
     if country_code:
         stmt = stmt.where(DocumentType.country_code == country_code.strip().upper())
     items = db.scalars(stmt.order_by(DocumentType.code)).all()
-    return [
-        {
-            "id": str(dt.id),
-            "code": dt.code,
-            "label_fr": dt.label_fr,
-            "label_wo": dt.label_wo,
-            "active": dt.active,
-            "country_code": dt.country_code,
-        }
-        for dt in items
-    ]
+    locked_ids = nin_document_type_ids(db)
+    return [_document_type_out(dt, locked_ids, db) for dt in items]
 
 
 @router.post("/document-types", status_code=status.HTTP_201_CREATED, response_model=dict)
@@ -789,6 +810,22 @@ def create_document_type(
     )
     db.add(dt)
     db.flush()
+    try:
+        if payload.has_identifier:
+            set_document_identifier(
+                db,
+                dt.id,
+                True,
+                payload.identifier_label,
+                payload.identifier_charset,
+            )
+        elif payload.requires_nin:
+            set_document_nin_lock(db, dt.id, True)
+    except ValueError as identifier_error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(identifier_error),
+        ) from identifier_error
     db.add(
         AuditLog(
             actor_user_id=current_user.id,
@@ -801,14 +838,7 @@ def create_document_type(
     )
     db.commit()
     db.refresh(dt)
-    return {
-        "id": str(dt.id),
-        "code": dt.code,
-        "label_fr": dt.label_fr,
-        "label_wo": dt.label_wo,
-        "active": dt.active,
-        "country_code": dt.country_code,
-    }
+    return _document_type_out(dt, nin_document_type_ids(db), db)
 
 
 @router.patch("/document-types/{doc_type_id}", response_model=dict)
@@ -850,6 +880,22 @@ def update_document_type(
         dt.active = updates["active"]
     if "country_code" in updates and updates["country_code"] is not None:
         dt.country_code = updates["country_code"].strip().upper()
+    try:
+        if updates.get("has_identifier") is not None:
+            set_document_identifier(
+                db,
+                dt.id,
+                bool(updates["has_identifier"]),
+                updates.get("identifier_label"),
+                updates.get("identifier_charset"),
+            )
+        elif updates.get("requires_nin") is not None:
+            set_document_nin_lock(db, dt.id, bool(updates["requires_nin"]))
+    except ValueError as identifier_error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(identifier_error),
+        ) from identifier_error
 
     db.add(
         AuditLog(
@@ -863,14 +909,7 @@ def update_document_type(
     )
     db.commit()
     db.refresh(dt)
-    return {
-        "id": str(dt.id),
-        "code": dt.code,
-        "label_fr": dt.label_fr,
-        "label_wo": dt.label_wo,
-        "active": dt.active,
-        "country_code": dt.country_code,
-    }
+    return _document_type_out(dt, nin_document_type_ids(db), db)
 
 
 @router.delete("/document-types/{doc_type_id}", response_model=dict)

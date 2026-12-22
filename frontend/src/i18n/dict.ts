@@ -2,7 +2,7 @@
 /** Libellés [FR, WO]. Un libellé peut être une fonction (gabarit paramétré). */
 export const D: Record<string, any[]> = {
   back: ['Retour', 'Dellu'], next: ['Continuer', 'Ci kanam'], finish: ['Terminer', 'Jeex'],
-  nHome: ['Accueil', 'Kër'], nPieces: ['Mes Pièces', 'Samay kayit'], nProfile: ['Profil / Teranga', 'Sama profil'],
+  nHome: ['Accueil', 'Kër'], nPieces: ['Mes Pièces', 'Samay kayit'], nProfile: ['Profil', 'Sama profil'],
   hello: ['Bienvenue sur GISNA', 'Dalal ak jàmm ci GISNA'], homeQ: ['Que souhaitez-vous faire ?', 'Lan nga bëgg a def ?'],
   lost: ["J'ai perdu ma pièce", 'Jël sa kayit'], lostSub: ['Recherche privée et sécurisée', 'Gëstu bu sutura'],
   found: ["J'ai trouvé une pièce", 'Denc sa kayit'], foundSub: ['Signalez et choisissez un Point Relais proche', 'Wax ko te tànn Point Relais bu jege'],
@@ -65,7 +65,7 @@ export const D: Record<string, any[]> = {
   stWait: ['Paiement en vérification'], recWait: ['Preuve de paiement envoyée'], seeStatus: ['Voir le statut'], badPass: ['Pass non valide : paiement non confirmé par GISNA.'],
   rolesT: ['Prototype GISNA'], rolesS: ["Choisissez un rôle pour voir l'application de son point de vue."], howT: ['Comment ça marche'],
   how: [['Le trouveur dépose la pièce dans un Point Relais', 'Le propriétaire la cherche en privé', 'GISNA valide le paiement et les justificatifs', 'Retrait au Point Relais avec contrôle du visage']],
-  aDash: ['Tableau de bord'], aPay: ['Paiements'], aProofs: ['Justificatifs'], aMap: ['Carte'], aPayouts: ['Versements'],
+  aDash: ['Tableau de bord'], aPay: ['Paiements'], aProofs: ['Justificatifs'], aMap: ['Relais'], aPayouts: ['Versements'], aDocs: ['Documents'],
   kStock: ['Enveloppes en stock'], kPay: ['Paiements à valider'], kProof: ['Justificatifs à valider'], kRelay: ['Points Relais actifs'], kTest: ['Indicateurs du test'], kDemo: ['Données de démonstration'],
   kDep: ['Pièces déposées par semaine'], kMatch: ['Taux de correspondance'], kConv: ['Correspondances menées à un retrait'], kDelay: ['Délai moyen dépôt à retrait'],
   kTotal: ['Activité cumulée'], kSecured: ['Pièces sécurisées au total'], kRev: ['Paiements validés'],

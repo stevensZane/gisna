@@ -1,11 +1,9 @@
 from datetime import datetime, timedelta, timezone
-import hashlib
 import secrets
-import unicodedata
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -21,12 +19,24 @@ from app.models.enums import (
 from app.models.models import (
     Claim,
     ClaimProof,
+    DocumentType,
     FoundReport,
     LostSearch,
     Payment,
     SearchMatch,
     StatusEvent,
     User,
+)
+from app.services.document_locks import identifier_for_document_type, suffix_from_report, validate_document_suffix
+from app.services.document_matching import (
+    CandidateScore,
+    ReportCandidate,
+    SearchQuery,
+    decide_search_outcome,
+    normalize_expiration,
+    normalize_name,
+    normalize_suffix,
+    score_candidate,
 )
 from app.schemas.claims import (
     ClaimCreateIn,
@@ -45,6 +55,8 @@ from deps import get_current_user
 router = APIRouter()
 
 MAX_NIN_ATTEMPTS = 3
+SEARCH_WINDOW_MINUTES = 15
+SEARCH_MAX_ATTEMPTS = 12
 ACTIVE_OR_AVAILABLE_REPORT_STATUSES = (
     FoundReportStatus.SECURISE.value,
     FoundReportStatus.A_RISQUE.value,
@@ -58,20 +70,6 @@ SECURED_FOR_HANDOVER_STATUSES = (
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _normalize_text(value: str) -> str:
-    lowered = value.strip().lower()
-    without_accents = "".join(
-        ch for ch in unicodedata.normalize("NFD", lowered) if unicodedata.category(ch) != "Mn"
-    )
-    tokens = sorted(part for part in without_accents.split() if part)
-    return " ".join(tokens)
-
-
-def _hash_tiebreak_value(raw_value: str) -> str:
-    cleaned = raw_value.strip().lower()
-    return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()
 
 
 def _get_user_claim_or_404(db: Session, claim_id: uuid.UUID, user_id: uuid.UUID) -> Claim:
@@ -95,44 +93,105 @@ def search_lost_document(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> LostSearchOut:
-    """Recherche une piece perdue avec date de naissance obligatoire et filtrage homonymes."""
+    """Recherche une piece perdue avec criteres exacts et tolerance limitee sur les noms."""
     now = _utc_now()
-    first_norm = _normalize_text(payload.first_name)
-    last_norm = _normalize_text(payload.last_name)
-    birth_hash = _hash_tiebreak_value(payload.birth_date)
+    recent_searches = db.scalar(
+        select(func.count()).select_from(LostSearch).where(
+            LostSearch.seeker_id == current_user.id,
+            LostSearch.created_at >= now - timedelta(minutes=SEARCH_WINDOW_MINUTES),
+        )
+    ) or 0
+    if recent_searches >= SEARCH_MAX_ATTEMPTS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Trop de recherches recentes. Reessayez dans quelques minutes.",
+        )
+
+    doc_type = db.scalar(
+        select(DocumentType).where(
+            DocumentType.id == payload.document_type_id,
+            DocumentType.active.is_(True),
+        )
+    )
+    if doc_type is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Type de document introuvable ou inactif",
+        )
+
+    first_norm = normalize_name(payload.first_name)
+    last_norm = normalize_name(payload.last_name)
+    expiration = normalize_expiration(
+        payload.expiration_date or (payload.attributes or {}).get("expiration_date")
+    )
+    raw_suffix = payload.document_suffix or payload.nin_last4
+    identifier = identifier_for_document_type(db, doc_type)
+    try:
+        suffix = (
+            validate_document_suffix(identifier, raw_suffix)
+            if identifier
+            else normalize_suffix(raw_suffix)
+        )
+    except ValueError as suffix_error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(suffix_error),
+        ) from suffix_error
 
     filters = [
         FoundReport.document_type_id == payload.document_type_id,
-        FoundReport.first_name_norm == first_norm,
-        FoundReport.last_name_norm == last_norm,
         FoundReport.status.in_(ACTIVE_OR_AVAILABLE_REPORT_STATUSES),
     ]
     if payload.zone_id is not None:
         filters.append(FoundReport.zone_found_id == payload.zone_id)
 
-    candidates = db.scalars(select(FoundReport).where(and_(*filters))).all()
-    exact_matches = [
-        item
-        for item in candidates
-        if (item.tiebreak_hashes or {}).get("birth_date") == birth_hash
+    reports = db.scalars(select(FoundReport).where(and_(*filters))).all()
+    query = SearchQuery(
+        document_type_id=str(payload.document_type_id),
+        first_name=payload.first_name,
+        last_name=payload.last_name,
+        birth_date=payload.birth_date,
+        expiration_date=expiration,
+        document_suffix=suffix,
+    )
+    scored: list[tuple[FoundReport, CandidateScore]] = []
+    for report in reports:
+        candidate = ReportCandidate(
+            report_id=str(report.id),
+            document_type_id=str(report.document_type_id),
+            first_name_norm=report.first_name_norm,
+            last_name_norm=report.last_name_norm,
+            birth_hash=(report.tiebreak_hashes or {}).get("birth_date"),
+            expiration_date=(report.attributes or {}).get("expiration_date"),
+            document_suffix=suffix_from_report(report),
+        )
+        scored.append((report, score_candidate(query, candidate)))
+
+    result_value, match_level, chosen, message = decide_search_outcome([item[1] for item in scored])
+    result_type = SearchResultType(result_value)
+    retained = [
+        (report, score)
+        for report, score in scored
+        if score.level in {"strong", "possible"}
     ]
 
-    if len(exact_matches) == 0:
-        result_type = SearchResultType.NONE
-        message = "Aucune correspondance trouvee pour ces criteres."
-    elif len(exact_matches) == 1:
-        result_type = SearchResultType.ONE
-        message = "Une correspondance trouvee."
-    else:
-        result_type = SearchResultType.SEVERAL
-        message = "Plusieurs pieces correspondent, precisez."
+    search_attributes = dict(payload.attributes or {})
+    if expiration:
+        search_attributes["expiration_date"] = expiration
+    search_attributes["match_level"] = match_level
+    search_attributes["candidate_count"] = len(retained)
+    search_attributes["suffix_checked"] = bool(suffix)
+    search_attributes["decision_reasons"] = [
+        {"level": score.level, "score": score.score, "reasons": list(score.reasons)}
+        for _, score in retained
+    ]
 
     lost_search = LostSearch(
         seeker_id=current_user.id,
         document_type_id=payload.document_type_id,
         first_name_norm=first_norm,
         last_name_norm=last_norm,
-        attributes=payload.attributes,
+        attributes=search_attributes,
         zone_id=payload.zone_id,
         lost_on=payload.lost_on,
         result=result_type.value,
@@ -142,12 +201,13 @@ def search_lost_document(
     db.add(lost_search)
     db.flush()
 
-    for report in exact_matches:
+    reports_by_id = {str(report.id): report for report, _ in retained}
+    for report, score in retained:
         db.add(
             SearchMatch(
                 lost_search_id=lost_search.id,
                 found_report_id=report.id,
-                score=1.0,
+                score=score.score,
                 created_at=now,
             )
         )
@@ -156,13 +216,15 @@ def search_lost_document(
     db.refresh(lost_search)
 
     summary: MatchedDocumentSummary | None = None
-    if result_type == SearchResultType.ONE:
-        only_match = exact_matches[0]
+    if result_type == SearchResultType.ONE and chosen is not None:
+        only_match = reports_by_id[chosen.report_id]
         summary = MatchedDocumentSummary(
             found_report_id=only_match.id,
             relay_id=only_match.relay_id,
             document_type_id=only_match.document_type_id,
             status=only_match.status,
+            requires_nin=False,
+            requires_suffix=False,
         )
 
     return LostSearchOut(
@@ -170,6 +232,7 @@ def search_lost_document(
         result=result_type,
         message=message,
         match=summary,
+        match_level=match_level,
     )
 
 
@@ -206,6 +269,24 @@ def create_claim(
             detail="Recherche introuvable pour cet utilisateur",
         )
 
+    if lost_search.result != SearchResultType.ONE.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cette recherche ne permet pas encore d'ouvrir une demande de recuperation",
+        )
+
+    confirmed_match = db.scalar(
+        select(SearchMatch).where(
+            SearchMatch.lost_search_id == lost_search.id,
+            SearchMatch.found_report_id == payload.found_report_id,
+        )
+    )
+    if confirmed_match is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Piece introuvable ou non disponible a la reclamation",
+        )
+
     report = db.scalar(
         select(FoundReport).where(FoundReport.id == payload.found_report_id)
     )
@@ -240,11 +321,17 @@ def create_claim(
         )
 
     now = _utc_now()
+    suffix_already_checked = bool((lost_search.attributes or {}).get("suffix_checked"))
+    initial_status = (
+        ClaimStatus.VERROUS_VALIDES.value
+        if suffix_already_checked
+        else ClaimStatus.CREE.value
+    )
     claim = Claim(
         claimant_id=current_user.id,
         lost_search_id=lost_search.id,
         found_report_id=report.id,
-        status=ClaimStatus.CREE.value,
+        status=initial_status,
         nin_attempts=0,
         risk_score=0,
         risk_flags=[],
@@ -257,9 +344,13 @@ def create_claim(
             entity_type="claim",
             entity_id=claim.id,
             from_status=None,
-            to_status=ClaimStatus.CREE.value,
+            to_status=initial_status,
             actor_user_id=current_user.id,
-            reason="Creation de la reclamation",
+            reason=(
+                "Creation de la reclamation apres correspondance fiable"
+                if suffix_already_checked
+                else "Creation de la reclamation"
+            ),
             occurred_at=now,
         )
     )
@@ -448,16 +539,23 @@ def verify_nin_last4(
         )
 
     report = db.scalar(select(FoundReport).where(FoundReport.id == claim.found_report_id))
-    if report is None or report.verrou_enc is None:
+    expected_suffix = suffix_from_report(report) if report is not None else None
+    if report is None or expected_suffix is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Verrou NIN indisponible sur cette piece",
+            detail="Verrou documentaire indisponible sur cette piece",
+        )
+
+    submitted = normalize_suffix(payload.document_suffix or payload.nin_last4)
+    if submitted is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Les 4 derniers caracteres du document sont obligatoires",
         )
 
     now = _utc_now()
-    expected_last4 = report.verrou_enc.decode("utf-8", errors="ignore").strip()
 
-    if payload.nin_last4 == expected_last4:
+    if submitted == expected_suffix:
         prev_status = claim.status
         claim.status = ClaimStatus.VERROUS_VALIDES.value
         db.add(
@@ -467,7 +565,7 @@ def verify_nin_last4(
                 from_status=prev_status,
                 to_status=ClaimStatus.VERROUS_VALIDES.value,
                 actor_user_id=current_user.id,
-                reason="4 derniers chiffres du NIN valides",
+                reason="Suffixe documentaire valide",
                 occurred_at=now,
             )
         )
@@ -506,5 +604,5 @@ def verify_nin_last4(
     remaining = MAX_NIN_ATTEMPTS - claim.nin_attempts
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
-        detail=f"4 derniers chiffres incorrects ({remaining} tentative(s) restante(s))",
+        detail=f"Suffixe documentaire incorrect ({remaining} tentative(s) restante(s))",
     )

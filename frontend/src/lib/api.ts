@@ -19,7 +19,35 @@ export const clearAccessToken = () => {
 	localStorage.removeItem(REFRESH_TOKEN_KEY);
 };
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function refreshSession(): Promise<boolean> {
+	const refreshToken = getRefreshToken();
+	if (!refreshToken) return false;
+	if (!refreshInFlight) {
+		refreshInFlight = fetch(`${API_URL}/api/auth/refresh`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ refresh_token: refreshToken }),
+		}).then(async (response) => {
+			if (!response.ok) {
+				clearAccessToken();
+				return false;
+			}
+			const tokens = await response.json() as { access_token?: string; refresh_token?: string };
+			if (!tokens.access_token || !tokens.refresh_token) {
+				clearAccessToken();
+				return false;
+			}
+			setAccessToken(tokens.access_token);
+			setRefreshToken(tokens.refresh_token);
+			return true;
+		}).catch(() => false).finally(() => { refreshInFlight = null; });
+	}
+	return refreshInFlight;
+}
+
+export async function api<T>(path: string, init: RequestInit = {}, allowRefresh = true): Promise<T> {
 	const headers = new Headers(init.headers);
 	if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
 	const token = getAccessToken();
@@ -30,6 +58,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 		response = await fetch(`${API_URL}${path}`, { ...init, headers });
 	} catch {
 		throw new ApiError('API GISNA injoignable. Vérifiez que le backend est démarré.', 0);
+	}
+
+	if (response.status === 401 && allowRefresh && getRefreshToken() && !path.startsWith('/api/auth/')) {
+		const refreshed = await refreshSession();
+		if (refreshed) return api<T>(path, init, false);
 	}
 
 	const payload = await response.json().catch(() => null) as { detail?: unknown } | null;
@@ -43,6 +76,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const apiGet = <T,>(path: string) => api<T>(path);
 export const apiPost = <T,>(path: string, body: unknown) => api<T>(path, { method: 'POST', body: JSON.stringify(body) });
 export const apiPatch = <T,>(path: string, body: unknown) => api<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
+export const apiDelete = <T,>(path: string) => api<T>(path, { method: 'DELETE' });
 
 export async function uploadPrivateFile(file: File, purpose: string): Promise<string> {
 	const presign = await apiPost<{ upload_id: string; object_key: string; upload_url: string }>('/api/uploads/presign', {

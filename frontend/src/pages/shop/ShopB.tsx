@@ -142,20 +142,19 @@ export function ShopB() {
   };
   return <Screen title="Restituer une pièce" step={confirming ? 2 : 1} onBack={() => confirming ? setConfirming(false) : go('shopScan')} footer={!confirming
     ? <Btn icon={ShieldCheck} disabled={!claimId.trim() || !passCode.trim() || !faceChecked} onClick={() => setConfirming(true)}>Vérifier la restitution</Btn>
-    : <><Card className="text-sm text-slate2">Confirmez uniquement après avoir comparé l’identité du demandeur avec la pièce originale.</Card><Btn icon={PackageCheck} loading={busy} onClick={() => void complete()}>Confirmer la restitution</Btn><Btn v="outline" onClick={() => setConfirming(false)}>Revenir aux informations</Btn></>}>
-    <p className="text-sm text-slate2">Le serveur vérifie que le Pass signé correspond à une réclamation payée et à un relais autorisé. Vérifiez l’identité sur la pièce originale avant de confirmer.</p>
-    <Card className="space-y-3">
-      {isDemo && <Btn v="outline" onClick={useDemoPass}>Charger le Pass démo disponible</Btn>}
-      {confirming && <Card className="space-y-2 bg-baobab/5"><h2 className="font-extrabold">Confirmation de restitution</h2><p className="break-all text-sm">Réclamation : {claimId}</p><p className="text-sm">Pass présenté : {passCode ? 'Oui' : 'Non'}</p><p className="text-sm">Vérification visuelle de l’identité : confirmée</p></Card>}
+    : <><Btn icon={PackageCheck} loading={busy} onClick={() => void complete()}>Confirmer la remise</Btn><Btn v="outline" onClick={() => setConfirming(false)}>Revenir aux informations</Btn></>}>
+    <p className="text-sm text-slate2">{isDemo ? 'Chargez le Pass de démonstration, comparez le visage à la pièce, puis confirmez.' : 'Scannez le QR du Pass, ou saisissez la référence et le code affichés dessus. Comparez le visage à la pièce avant de confirmer.'}</p>
+    {confirming ? <Card className="space-y-2"><h2 className="font-extrabold">Avant de remettre la pièce</h2><p className="break-all text-sm"><strong>Référence du dossier :</strong> {claimId}</p><p className="text-sm">Le Pass a été présenté et l’identité a été comparée à la pièce.</p><p className="text-sm text-slate2">Remettez la pièce seulement si ces deux contrôles sont bons.</p></Card> : <Card className="space-y-3">
+      {isDemo && <Btn v="outline" onClick={useDemoPass}>Charger le Pass de démonstration</Btn>}
       <div className="flex flex-wrap gap-2">
         {!scanning ? <Btn v="outline" icon={Camera} onClick={() => void startScan()}>Scanner le QR du Pass</Btn> : <Btn v="outline" icon={CameraOff} onClick={stopScan}>Arrêter le scan</Btn>}
       </div>
       <video ref={videoRef} className={`${scanning ? 'block' : 'hidden'} aspect-video w-full rounded-lg bg-ink object-cover`} autoPlay muted playsInline aria-label="Aperçu de la caméra pour scanner le Pass" />
       {scanMessage && <p role="status" className="text-sm text-slate2">{scanMessage}</p>}
-      <div><Label htmlFor="handover-claim-id">Identifiant de réclamation</Label><input id="handover-claim-id" className="fld" autoComplete="off" value={claimId} onChange={(event) => setClaimId(event.target.value)} /></div>
-      <div><Label htmlFor="handover-pass">Contenu du QR Pass</Label><textarea id="handover-pass" className="fld min-h-28 resize-y" autoComplete="off" value={passCode} onChange={(event) => setPassCode(event.target.value)} /></div>
-      <label className="flex items-start gap-3 text-sm font-semibold"><input type="checkbox" className="mt-0.5 h-5 w-5 accent-baobab" checked={faceChecked} onChange={(event) => setFaceChecked(event.target.checked)} /><span>Identité comparée à la pièce originale et concordante.</span></label>
-    </Card>
+      <div><Label htmlFor="handover-claim-id">Référence du dossier</Label><input id="handover-claim-id" className="fld" autoComplete="off" value={claimId} onChange={(event) => setClaimId(event.target.value)} /><p className="mt-1 text-xs text-slate2">La même référence que sur le Pass du propriétaire.</p></div>
+      <div><Label htmlFor="handover-pass">Code du Pass</Label><textarea id="handover-pass" className="fld min-h-28 resize-y" autoComplete="off" value={passCode} onChange={(event) => setPassCode(event.target.value)} /><p className="mt-1 text-xs text-slate2">Collez le code, ou laissez le scan remplir le texte du QR.</p></div>
+      <label className="flex items-start gap-3 text-sm font-semibold"><input type="checkbox" className="mt-0.5 h-5 w-5 accent-baobab" checked={faceChecked} onChange={(event) => setFaceChecked(event.target.checked)} /><span>J’ai comparé le visage à la pièce originale. Les deux concordent.</span></label>
+    </Card>}
     {error && <p role="alert" className="text-sm font-semibold text-coral">{error}</p>}
   </Screen>;
 }

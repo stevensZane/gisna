@@ -4,30 +4,37 @@ Ce document compare le frontend `frontend/src` aux routeurs, schémas et modèle
 
 ## Résumé
 
-Le backend couvre déjà une grande partie des parcours : authentification OTP, déclarations, recherches, réclamations, paiements, réception au relais, remise physique et opérations administratives. Pour que les parcours frontend aboutissent réellement de bout en bout, il reste à combler les catalogues manquants, exposer certaines données nécessaires, connecter les écrans aux API déjà présentes et clarifier quelques transitions métier. Les actions de base de données nécessaires ou évitables sont précisées dans la section dédiée.
+Le backend couvre déjà une grande partie des parcours : authentification par téléphone et mot de passe, OTP d’inscription et de récupération, catalogues de types de documents et de zones, déclarations, recherches, réclamations, paiements, réception au relais, remise physique et opérations administratives. Pour que les parcours frontend aboutissent réellement de bout en bout, il reste à exposer certaines données nécessaires et clarifier quelques transitions métier. Les actions de base de données nécessaires ou évitables sont précisées dans la section dédiée.
 
-## Routes appelées par le frontend mais absentes du backend
+## Authentification téléphone + mot de passe
 
-| Route appelée | Écrans | Conséquence |
+Le serveur implémente désormais `POST /api/auth/register`, `POST /api/auth/password/login`, le champ `purpose` des OTP, `users.password_hash`, les tentatives de connexion et `UserMeOut.has_password`. Le frontend appelle `register` à l’inscription, `password/login` à la connexion, `otp/request` avec `purpose: password_reset` pour la récupération, et renouvelle la session via `POST /api/auth/refresh` lorsqu’une requête hors authentification reçoit `401`.
+
+### Ce qui reste ouvert côté serveur
+
+- La route OTP génère un code et le journalise en développement ; elle n’envoie pas de SMS ou WhatsApp. L’inscription et la récupération en production dépendent encore d’un fournisseur, de ses secrets et de la délivrabilité. Ne pas renvoyer le code dans la réponse API en production.
+- Les comptes déjà créés sans mot de passe doivent pouvoir en créer un après preuve OTP. Vérifier que ce parcours de premier mot de passe est bien couvert pour les comptes existants.
+- Le frontend n’envoie toujours pas `device_fingerprint`.
+
+## Catalogues publics
+
+| Route | Écrans | Réponse |
 |---|---|---|
-| `GET /api/relays/catalog/document-types` | Citoyen « J’ai trouvé une pièce » (`Finder`) et « Je cherche ma pièce » (`Owner`) | Le sélecteur de type de document reste vide. Dans `Finder`, le bouton Continuer reste désactivé. |
-| `GET /api/relays/catalog/zones` | `Finder`, `Owner` et candidature Point Relais (`ShopApply`) | Les zones ne peuvent pas être chargées ; la recherche et la création d’une candidature dépendent d’un identifiant de zone. |
-
-Les modèles `DocumentType`, `DocumentTypeField` et `Zone` existent, et le dépôt exige un `document_type_id` actif. En revanche, aucun endpoint de catalogue correspondant n’est déclaré dans `backend/app/routers`. Ce manque bloque les formulaires en mode connecté, même si des valeurs de démonstration existent dans le frontend.
+| `GET /api/relays/catalog/document-types` | Citoyen « J’ai trouvé une pièce » (`Finder`) et « Je cherche ma pièce » (`Owner`) | Types actifs : `id`, `code`, `label_fr`, `label_wo`, `requires_nin`. Le NIN n’est exigé que pour les types qui portent ce verrou, aujourd’hui la CNI. |
+| `GET /api/relays/catalog/zones` | `Finder`, `Owner` et candidature Point Relais (`ShopApply`) | Zones : `id`, `name`, `level`, `parent_id`. |
 
 ## Données de relais et carte
 
-- `GET /api/relays` existe, mais renvoie le schéma `RelayOut` de `backend/app/schemas/relays.py`, qui ne contient ni latitude ni longitude. La position est stockée dans `RelayPoint.geom`, mais n’est pas exposée par ce schéma.
-- La liste admin `GET /api/admin/relays` omet également les coordonnées.
-- Le frontend attend `latitude` et `longitude` dans `AppContext` et `RelayMap`. Sans ces champs, la carte et le tri des cinq relais « les plus proches » ne peuvent pas être alimentés par les données réelles. L’adresse reste disponible.
-- Le filtre de relais le plus proche ne peut de toute façon pas calculer de distance si l’API ne fournit pas de coordonnées.
+- `RelayOut` contient désormais `latitude`, `longitude` et `agreements`. Le helper `_serialize_relay` sait extraire ces coordonnées depuis `RelayPoint.geom`, mais `GET /api/relays` et `GET /api/relay/me` appellent encore `RelayOut.model_validate(relay)`. Cette validation ne lit pas `geom`, donc les listes publiques et le relais connecté restent sans coordonnées utilisables.
+- La liste admin `GET /api/admin/relays` omet toujours latitude, longitude et horaires.
+- Le frontend attend `latitude` et `longitude` dans `AppContext` et `RelayMap`. Tant que les listes ne les renvoient pas, la carte et le tri des relais les plus proches ne peuvent pas s’appuyer sur les données réelles. L’adresse reste disponible.
 
 ## Parcours et données qui restent incomplets
 
 ### Recherche et types de documents
 
-- Le modèle `DocumentTypeField` prévoit des champs configurables par type de document, mais aucune route ne les expose et les formulaires du frontend sont codés en dur.
-- Les formulaires demandent notamment une date d’expiration. Le backend de recherche compare actuellement le type, les noms normalisés, la zone exacte et le hash de la date de naissance ; les autres attributs envoyés par le frontend ne participent pas au rapprochement.
+- Le verrou NIN est porté par `DocumentTypeField` (`nin_last4`, rôle `verrou`). Le catalogue expose `requires_nin`. Les autres champs configurables ne sont toujours pas exposés, et les formulaires restent codés en dur hors de ce verrou.
+- La recherche compare désormais le type, les noms normalisés avec une tolérance limitée, la date de naissance, la date d’expiration et les 4 derniers caractères du numéro. Une petite différence de nom ou d’expiration donne une correspondance possible, sans ouvrir la récupération.
 - La recherche par zone applique une égalité stricte sur `zone_found_id`. Il n’y a pas de recherche par proximité géographique ou par zones parentes.
 
 ### Espace Point Relais
@@ -47,9 +54,11 @@ Plusieurs routes backend existent alors que l’interface correspondante reste a
 
 | Fonction | Routes présentes | État frontend observé |
 |---|---|---|
-| Synthèse admin | `GET /api/admin/dashboard/summary` | `ADash` calcule deux chiffres à partir des paiements et relais chargés ; il n’utilise pas la synthèse serveur et affirme que ces indicateurs ne sont pas fournis. |
-| Versements | `GET /api/admin/payouts`, `POST /api/admin/payouts/{id}/mark-paid` | `APayouts` affiche « indisponibles » et n’appelle pas ces routes. |
-| Retraits et transactions citoyen | `POST /api/me/withdrawals`, `GET /api/me/transactions`, `GET /api/me/rewards` | Le profil dit que les retraits et l’historique ne sont pas disponibles dans l’API ; aucune interface de retrait ou d’historique n’est branchée. |
+| Synthèse admin | `GET /api/admin/dashboard/summary` | `ADash` appelle cette synthèse hors démonstration. Le compteur d’incidents ouverts est affiché, mais aucun écran ne traite `POST /api/admin/incidents`. |
+| Versements | `GET /api/admin/payouts`, `POST /api/admin/payouts/{id}/mark-paid` | `APayouts` liste les versements et permet à Finance de les marquer payés, avec l’avertissement que cela n’envoie pas l’argent. `destination_hash` reste inutilisable pour exécuter le virement. |
+| Types de documents admin | `GET/POST/PATCH/DELETE /api/admin/document-types` | L’écran admin Documents liste les types. Le support peut en créer, les réactiver ou les masquer. Ces routes restent réservées aux rôles admin : elles ne remplacent pas le catalogue public manquant pour les citoyens. |
+| Détail de candidature relais | `GET /api/admin/relay-applications/{id}` | La carte admin affiche la version et la date des pièces. `file_key` n’est pas ouvrable : aucune route de lecture de fichier privé n’existe. Finance n’a pas accès à ce détail. |
+| Retraits et transactions citoyen | `POST /api/me/withdrawals`, `GET /api/me/transactions`, `GET /api/me/rewards` | Le profil affiche `GET /api/me/transactions`. Le bouton de retrait n’est pas exposé : la destination est hashée, donc une demande ne pourrait pas être payée. `GET /api/me/rewards` n’alimente pas encore l’historique des points. |
 | Remboursement | `POST /api/payments/refunds/request` | Aucun parcours frontend repéré. |
 | Incidents, rôles, purge | `POST /api/admin/incidents`, `POST /api/admin/incidents/{id}/resolve`, `POST /api/admin/roles/assign`, `POST /api/admin/purge/run` | Aucune interface frontend repérée. |
 
@@ -68,8 +77,8 @@ Les versements, retraits et opérations sensibles nécessitent bien sûr des par
 
 ### Connexion et session
 
-- Le frontend stocke bien le `refresh_token` reçu à la connexion, mais `frontend/src/lib/api.ts` ne tente jamais `POST /api/auth/refresh` lorsqu’une requête reçoit `401`. La session cesse donc de fonctionner à l’expiration de l’access token, alors que le backend a déjà une route de renouvellement. Il faut ajouter le renouvellement et la reprise contrôlée de la requête, puis déconnecter seulement si le refresh échoue.
-- `POST /api/auth/otp/request` crée le challenge et, selon la configuration, écrit le code dans les logs de développement. Aucun fournisseur SMS/WhatsApp n’est appelé dans le backend lu. En production, la connexion dépend donc d’une intégration de livraison OTP qui reste à faire. Le frontend affiche cette dépendance.
+- `frontend/src/lib/api.ts` renouvelle désormais la session avec `POST /api/auth/refresh` après un `401`, puis rejoue la requête une fois. Si le refresh échoue, les jetons sont effacés.
+- `POST /api/auth/otp/request` et `POST /api/auth/register` créent le challenge et, selon la configuration, écrivent le code dans les logs de développement. Aucun fournisseur SMS/WhatsApp n’est appelé dans le backend lu. En production, l’inscription et la récupération dépendent donc d’une intégration de livraison OTP qui reste à faire. Le frontend affiche cette dépendance.
 - Le flux OTP accepte `platform` côté frontend et backend, mais le frontend n’envoie pas `device_fingerprint`. Si l’identification, la limite de tentatives ou la gestion des appareils doit s’appuyer dessus, il faut connecter le champ et définir ses règles.
 
 ### Parcours « J’ai trouvé une pièce »
@@ -107,10 +116,10 @@ Les versements, retraits et opérations sensibles nécessitent bien sûr des par
 
 ### Admin, wallet et opérations d’argent
 
-- Le montant du dashboard admin peut provenir de `GET /api/admin/dashboard/summary`, déjà disponible ; `ADash` ne l’appelle pas.
-- Les API de versements existent, mais `GET /api/admin/payouts` ne renvoie que l’identifiant de compte, le montant, le fournisseur et les statuts. Le modèle `PayoutItem` ne garde que `destination_hash`, impossible à utiliser pour exécuter ou rapprocher un versement. Pour de vrais virements sortants, il faut une destination récupérable de manière sécurisée (par exemple donnée chiffrée ou jeton fournisseur), son cycle de vie et une migration de base de données ; un hash seul ne suffit pas.
-- `POST /api/admin/payouts/{id}/mark-paid` enregistre une déclaration manuelle de paiement, mais ne transfère pas l’argent au fournisseur. Le libellé frontend « indisponibles » est trop large : la liste et le marquage sont disponibles, l’exécution/rapprochement automatique ne l’est pas.
-- Le profil citoyen affirme que retraits et historique ne sont pas disponibles dans l’API, alors que les routes de wallet, transactions, retraits et récompenses existent. Les interfaces de consultation et de demande restent à brancher ; il faut aussi montrer les erreurs de solde insuffisant et l’état du versement.
+- Le tableau de bord admin lit `GET /api/admin/dashboard/summary` hors démonstration. Les incidents ouverts restent un compteur : il n’existe pas d’écran pour les créer ou les clôturer.
+- Les API de versements sont branchées en lecture et en marquage manuel. `GET /api/admin/payouts` ne renvoie que l’identifiant de compte, le montant, le fournisseur et les statuts. Le modèle `PayoutItem` ne garde que `destination_hash`, impossible à utiliser pour exécuter ou rapprocher un versement. Pour de vrais virements sortants, il faut une destination récupérable de manière sécurisée (par exemple donnée chiffrée ou jeton fournisseur), son cycle de vie et une migration de base de données ; un hash seul ne suffit pas.
+- `POST /api/admin/payouts/{id}/mark-paid` enregistre une déclaration manuelle de paiement, mais ne transfère pas l’argent au fournisseur. L’écran le dit explicitement. L’exécution et le rapprochement automatique restent absents.
+- Le profil citoyen affiche l’historique renvoyé par `GET /api/me/transactions`. Le retrait n’est pas proposé dans l’interface tant que la destination n’est pas récupérable : appeler `POST /api/me/withdrawals` créerait une demande que Finance ne peut pas payer. Il faudra alors montrer le solde insuffisant et l’état du versement. `GET /api/me/rewards` peut alimenter l’historique des Points Teranga, qui reste calculé localement à partir du solde déjà chargé.
 - Le numéro de paiement GISNA est une variable frontend `VITE_GISNA_PAYMENT_PHONE`, sans source serveur ni lien avec le fournisseur. Le prix, le numéro destinataire et la configuration tarifaire peuvent diverger. Les informations de paiement devraient venir d’une configuration serveur publique contrôlée.
 
 ### Préférences, alertes et notifications
@@ -127,7 +136,7 @@ Les versements, retraits et opérations sensibles nécessitent bien sûr des par
 | Historique de dépôts et remises | Probablement non | `StatusEvent`, `EnvelopeEvent` et `Handover` existent. Ajouter les routes et les événements manquants. Une table `relay_operations` ne serait nécessaire que si ces tables ne peuvent pas porter le contrat d’historique souhaité. |
 | Lire les fichiers privés | Non | `file_key` existe déjà. Ajouter une route sécurisée de téléchargement/URL temporaire et conserver la clé dans les réponses frontend nécessaires. |
 | Lire le tarif actif | Non | `FeeConfig` existe ; ajouter la route de lecture et faire valider le montant par le serveur. |
-| Renouveler le token | Non | La table `sessions` et `POST /api/auth/refresh` existent ; seul le client API doit utiliser le refresh token. |
+| Renouveler le token | Non | La table `sessions` et `POST /api/auth/refresh` existent. Le client API utilise désormais le refresh token. |
 | Valider le Pass à la remise | Non | `Claim.pass_code_hash` et `pass_expires_at` existent ; transmettre le format prévu et vérifier le code côté serveur avant toute remise. |
 | Protéger les 4 chiffres du NIN | Pas forcément de colonne nouvelle | `verrou_enc` peut stocker une valeur protégée, mais les lignes existantes contiennent du texte encodé en clair. Il faut une migration de données/backfill ou invalider et redéclarer les anciens verrous ; ne jamais interpréter l’encodage UTF-8 comme un chiffrement. |
 | Récupérer/émettre un Pass de façon stable | Selon le comportement choisi | Pour une émission unique et une réémission explicite, les colonnes de hash/expiration existantes peuvent suffire. Pour relire le même code après coup, le hash ne permet pas de le retrouver : il faut soit stocker le secret chiffré, soit ajouter une table de Pass avec hash, dates, révocation et historique. |
@@ -138,16 +147,17 @@ Les versements, retraits et opérations sensibles nécessitent bien sûr des par
 
 Ces routes relient les parcours principaux du frontend au backend :
 
-- Authentification : `/api/auth/otp/request`, `/api/auth/otp/verify`, `/api/auth/me`, `/api/auth/logout`.
+- Authentification : `/api/auth/register`, `/api/auth/password/login`, `/api/auth/otp/request`, `/api/auth/otp/verify`, `/api/auth/refresh`, `/api/auth/me`, `/api/auth/logout`.
+- Catalogues : `/api/relays/catalog/document-types`, `/api/relays/catalog/zones`.
 - Déclaration et suivi : `POST /api/deposits`, `GET /api/me/pieces`, réception relais `/api/relay/deposits/{id}/receive`.
 - Recherche/réclamation : `/api/claims/search`, `/api/claims`, `/api/claims/{id}/verify-nin`, `/api/claims/{id}/status`, `/api/claims/{id}/pass`, `/api/claims/{id}/proofs`.
 - Paiement : `/api/payments/submit`, `/api/payments/{id}/verify`.
 - Point Relais : `/api/relay/me`, `/api/relay/me/inventory`, `/api/relays/handovers/complete`.
-- Contrôle admin : `/api/admin/payments`, `/api/admin/proofs`, décisions de paiement, justificatif et candidature relais.
+- Contrôle admin : `/api/admin/payments`, `/api/admin/proofs`, `/api/admin/document-types`, `/api/admin/relay-applications/{id}`, décisions de paiement, justificatif et candidature relais.
 
 ## Ordre de traitement suggéré
 
-1. Ajouter les catalogues manquants et vérifier les données de `DocumentTypeField`.
+1. Vérifier les données de `DocumentTypeField` si les formulaires doivent devenir dynamiques par type.
 2. Exposer la géolocalisation depuis `geom` et fournir la configuration tarifaire effective.
 3. Rendre le refresh de session opérationnel et connecter un fournisseur OTP pour les environnements de production.
 4. Donner à l’administration accès sécurisé aux justificatifs et aligner le parcours ClaimProof/PaymentProof.
@@ -156,3 +166,21 @@ Ces routes relient les parcours principaux du frontend au backend :
 7. Traiter le stockage sensible du NIN et l’état temporaire des uploads ; prévoir une migration de données du verrou existant.
 8. N’ajouter des migrations de schéma que pour les besoins identifiés du Pass récupérable, d’une destination de retrait sécurisée ou de préférences synchronisées.
 9. Ajouter une vérification d’intégration qui compare les chemins/méthodes frontend aux routes OpenAPI backend et couvre les parcours de bout en bout.
+
+## Revue ergonomie frontend
+
+Le frontend a été repris pour que les écrans suivent le geste de l’utilisateur. Le backend n’a pas été modifié. Les contournements d’interface ci-dessous restent incomplets tant que le serveur ne fournit pas les contrats correspondants.
+
+- Les catalogues `GET /api/relays/catalog/document-types` et `GET /api/relays/catalog/zones` alimentent désormais les formulaires citoyens et la candidature Point Relais.
+- La date d’expiration n’est plus obligatoire dans les formulaires, parce que la recherche ne la compare pas. Elle peut encore être envoyée dans `attributes`. Le serveur doit dire quelles données départagent vraiment une pièce, puis le formulaire ne doit demander que celles-là.
+- L’itinéraire d’un Point Relais est masqué lorsque `latitude` et `longitude` sont absentes. `_serialize_relay` sait les extraire de `geom`, mais les listes ne l’appellent pas encore. La carte admin le signale lorsque les coordonnées manquent.
+- L’inventaire relais renvoie `document_type_id`. L’écran affiche « Document déclaré » quand cette valeur est un identifiant. Il manque un libellé lisible (`CNI`, `Passeport`, etc.) dans la réponse.
+- L’historique Point Relais reste partiel : réceptions datées plus remises conservées sur l’appareil. Il faut une route d’activité paginée, partagée entre appareils.
+- Le tarif de 2 500 FCFA et le numéro de paiement restent des valeurs du frontend. Il faut une configuration publique du tarif actif et du numéro destinataire, et refuser côté serveur un montant qui ne correspond pas.
+- Le renouvellement de session via `POST /api/auth/refresh` est branché dans `frontend/src/lib/api.ts`.
+- L’inscription appelle `POST /api/auth/register`. L’envoi réel du code OTP reste à faire côté serveur.
+- Les types de documents admin sont gérés dans l’écran Documents. Les citoyens lisent les types actifs via `GET /api/relays/catalog/document-types`.
+- La consultation des fichiers privés, justificatifs et conventions de candidature n’a pas d’URL de lecture. L’administration voit qu’une pièce existe, sans pouvoir l’ouvrir.
+- La remise contrôle l’état du dossier, mais le serveur ne compare toujours pas le code du Pass. L’écran demande la référence et le code avec les mêmes libellés que le Pass citoyen ; la vérification doit se faire avant de créer le `Handover`.
+- Un relais déjà actif ne se modifie pas depuis Paramètres, car `PATCH /api/relay-applications/me` refuse ce cas. Il manque une lecture et une mise à jour du relais actif, y compris ses photos.
+- Les incidents admin n’ont pas d’écran. Le tableau de bord en montre seulement le nombre.

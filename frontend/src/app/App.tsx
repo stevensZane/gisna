@@ -26,6 +26,7 @@ import ADash from '@/pages/admin/ADash';
 import { APay, AProofs } from '@/pages/admin/Queue';
 import AMap from '@/pages/admin/AMap';
 import APayouts from '@/pages/admin/APayouts';
+import ADocuments from '@/pages/admin/ADocuments';
 import AdminOptions from '@/pages/admin/AdminOptions';
 
 export default function App() {
@@ -58,6 +59,7 @@ export default function App() {
           <Route path={ROUTES.a_proofs.path} element={<AProofs />} />
           <Route path={ROUTES.a_map.path} element={<AMap />} />
           <Route path={ROUTES.a_payouts.path} element={<APayouts />} />
+          <Route path={ROUTES.a_docs.path} element={<ADocuments />} />
           <Route path={ROUTES.a_options.path} element={<AdminOptions />} />
           <Route path="*" element={<Roles />} />
         </Routes>

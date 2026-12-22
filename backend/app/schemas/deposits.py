@@ -14,7 +14,8 @@ class DepositCreateIn(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=100)
     last_name: str = Field(..., min_length=1, max_length=100)
     birth_date: str = Field(..., min_length=4, max_length=30)
-    nin_last4: str = Field(..., min_length=4, max_length=4, pattern=r"^\d{4}$")
+    nin_last4: str | None = Field(default=None, min_length=4, max_length=4, pattern=r"^\d{4}$")
+    document_suffix: str | None = Field(default=None, min_length=4, max_length=8)
     attributes: dict = Field(default_factory=dict)
     photo_key: str | None = Field(default=None, max_length=500)
     reward_choice: RewardChoice = RewardChoice.PRIME

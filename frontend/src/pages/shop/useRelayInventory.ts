@@ -112,3 +112,31 @@ export function formatActivityDate(value: string): string {
 export function maskDepositCode(value: string): string {
   return `••••${value.slice(-4)}`;
 }
+
+export function documentCaption(value: string): string {
+  const known: Record<string, string> = {
+    CNI: 'CNI',
+    PASSEPORT: 'Passeport',
+    PERMIS: 'Permis de conduire',
+    CARTE_ETRANGER: 'Carte d’étranger',
+    AUTRE: 'Autre document',
+  };
+  if (known[value]) return known[value];
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(value)) return 'Document déclaré';
+  return value || 'Document déclaré';
+}
+
+export function depositStatusCaption(status: string): string {
+  const labels: Record<string, string> = {
+    en_attente_depot: 'À réceptionner',
+    pending: 'À réceptionner',
+    securise: 'Sécurisée au relais',
+    secured: 'Sécurisée au relais',
+    reserve: 'Réservée pour un retrait',
+    reservee: 'Réservée pour un retrait',
+    remise: 'Restituée',
+    retiree: 'Restituée',
+    returned: 'Restituée',
+  };
+  return labels[status] ?? 'En cours';
+}

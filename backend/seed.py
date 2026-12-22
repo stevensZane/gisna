@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
 from app.core.security import hash_secret
+from app.services.document_locks import ensure_default_nin_locks
 from app.models.enums import (
     EnvelopeStatus,
     FoundReportStatus,
@@ -255,7 +256,9 @@ def run_seed() -> None:
                 "first_name": "Cheikh",
                 "last_name": "Diop",
                 "birth_date": "1996-05-14",
+                "expiration_date": "2031-05-14",
                 "nin_last4": "4821",
+                "document_suffix": "4821",
                 "reward_choice": RewardChoice.PRIME.value,
                 "status": FoundReportStatus.SECURISE.value,
                 "env_status": EnvelopeStatus.EN_STOCK.value,
@@ -268,7 +271,9 @@ def run_seed() -> None:
                 "first_name": "Aminata",
                 "last_name": "Ndiaye",
                 "birth_date": "1999-11-02",
-                "nin_last4": "9034",
+                "expiration_date": "2030-11-02",
+                "nin_last4": None,
+                "document_suffix": "9B2K",
                 "reward_choice": RewardChoice.DON.value,
                 "status": FoundReportStatus.EN_ATTENTE_DEPOT.value,
                 "env_status": None,
@@ -288,9 +293,13 @@ def run_seed() -> None:
                     zone_found_id=z_quartier.id,
                     first_name_norm=_norm(item["first_name"]),
                     last_name_norm=_norm(item["last_name"]),
-                    attributes={"lieu_approx": "Plateau"},
-                    tiebreak_hashes={"birth_date": _hash_val(item["birth_date"])},
-                    verrou_enc=item["nin_last4"].encode("utf-8"),
+                    attributes={"lieu_approx": "Plateau", "expiration_date": item["expiration_date"]},
+                    tiebreak_hashes={
+                        "birth_date": _hash_val(item["birth_date"]),
+                        "expiration_date": _hash_val(item["expiration_date"]),
+                        "document_suffix": _hash_val(item["document_suffix"]),
+                    },
+                    verrou_enc=item["document_suffix"].encode("utf-8"),
                     photo_key="seed/blurred_doc.jpg",
                     deposit_code=item["deposit_code"],
                     reward_choice=item["reward_choice"],
@@ -316,6 +325,7 @@ def run_seed() -> None:
                         )
                     )
 
+        ensure_default_nin_locks(db)
         db.commit()
         print("[SEED] Donnees initiales GISNA pretes.")
         print(
@@ -325,7 +335,7 @@ def run_seed() -> None:
         print(f"Mot de passe de test : {DEFAULT_SEED_PASSWORD}")
         print(
             "Piece securisee de test : Cheikh Diop | naissance: 1996-05-14 | "
-            "nin_last4: 4821 | code depot: DEP-SEED01"
+            "nin_last4: 4821 | expiration: 2031-05-14 | code depot: DEP-SEED01"
         )
     finally:
         db.close()

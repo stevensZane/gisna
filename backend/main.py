@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.enums import RoleCode, ScopeType, UserStatus
 from app.models.models import Role, User, UserRole
+from app.services.document_locks import ensure_default_nin_locks
 from app.routers import auth, deposits, claims, relays, payments, admin, uploads, frontend_compat
 
 from pathlib import Path
@@ -25,6 +26,19 @@ def _normalize_name(first_name: str, last_name: str) -> str:
     )
     tokens = sorted(part for part in without_accents.split() if part)
     return " ".join(tokens)
+
+
+def _ensure_document_identifiers() -> None:
+    """Complete les identifiants par defaut des types connus s'ils manquent encore."""
+    db = SessionLocal()
+    try:
+        ensure_default_nin_locks(db)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 
 def _seed_initial_admin() -> None:
@@ -77,6 +91,7 @@ def _seed_initial_admin() -> None:
 async def lifespan(_: FastAPI):
     """Execute les taches de demarrage de l'application."""
     _seed_initial_admin()
+    _ensure_document_identifiers()
     yield
 
 

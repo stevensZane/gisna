@@ -3,6 +3,7 @@ import { PackageCheck, Search } from 'lucide-react';
 import { useA, useVk } from '@/context/AppContext';
 import { apiPost } from '@/lib/api';
 import { readDemoData } from '@/lib/demo';
+import { depositStatusCaption, documentCaption } from './useRelayInventory';
 import { Btn, Card, Label } from '@/components/ui/kit';
 import { Screen } from '@/components/ui/Screen';
 
@@ -90,8 +91,8 @@ export function ShopA() {
     {matchedDeposit && <Card className="space-y-3">
       <div><p className="text-xs font-semibold uppercase text-slate2">Déclaration retrouvée</p><p className="mt-1 break-all font-extrabold">{matchedDeposit.deposit_code}</p></div>
       <p className="text-sm"><strong>Nom enregistré :</strong> {matchedDeposit.first_name_norm} {matchedDeposit.last_name_norm}</p>
-      <p className="text-sm"><strong>Type de document :</strong> {matchedDeposit.document_type_id}</p>
-      <p className="text-sm"><strong>État :</strong> {matchedDeposit.status}</p>
+      <p className="text-sm"><strong>Type de document :</strong> {documentCaption(matchedDeposit.document_type_id)}</p>
+      <p className="text-sm"><strong>État :</strong> {depositStatusCaption(matchedDeposit.status)}</p>
       <p className="text-xs text-slate2">Comparez ces informations avec la pièce physique. Placez la pièce nue dans l’enveloppe GISNA.</p>
       <div><Label htmlFor="shop-envelope-number">Numéro d’enveloppe</Label><input id="shop-envelope-number" className="fld" autoComplete="off" value={envelopeNumber} onChange={(event) => setEnvelopeNumber(event.target.value.trim().slice(0, 64))} /></div>
     </Card>}

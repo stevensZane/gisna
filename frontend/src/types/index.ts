@@ -6,7 +6,7 @@ export type Mode = 'none' | 'cit' | 'shop' | 'admin';
 export type ScreenKey =
   | 'roles' | 'home' | 'map' | 'payWait' | 'otp' | 'finder' | 'owner' | 'pass' | 'pieces' | 'profile'
   | 'shopHome' | 'shopScan' | 'shopPieces' | 'shopHistory' | 'shopA' | 'shopB' | 'shopOptions' | 'shopPending' | 'shopApply'
-  | 'adminLogin' | 'a_dash' | 'a_pay' | 'a_proofs' | 'a_map' | 'a_payouts' | 'a_options';
+  | 'adminLogin' | 'a_dash' | 'a_pay' | 'a_proofs' | 'a_map' | 'a_payouts' | 'a_docs' | 'a_options';
 
 export type Status = 'pending' | 'ok' | 'ko';
 

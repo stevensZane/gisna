@@ -11,6 +11,9 @@ class LostSearchIn(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=100)
     last_name: str = Field(..., min_length=1, max_length=100)
     birth_date: str = Field(..., min_length=4, max_length=30)
+    expiration_date: str | None = Field(default=None, min_length=4, max_length=30)
+    document_suffix: str | None = Field(default=None, min_length=4, max_length=8)
+    nin_last4: str | None = Field(default=None, min_length=4, max_length=4, pattern=r"^\d{4}$")
     zone_id: uuid.UUID | None = None
     lost_on: date | None = None
     attributes: dict = Field(default_factory=dict)
@@ -21,6 +24,8 @@ class MatchedDocumentSummary(BaseModel):
     relay_id: uuid.UUID
     document_type_id: uuid.UUID
     status: str
+    requires_nin: bool = False
+    requires_suffix: bool = False
 
 
 class LostSearchOut(BaseModel):
@@ -28,6 +33,7 @@ class LostSearchOut(BaseModel):
     result: SearchResultType
     message: str
     match: MatchedDocumentSummary | None = None
+    match_level: str = "none"
 
 
 class ClaimCreateIn(BaseModel):
@@ -52,7 +58,8 @@ class ClaimOut(BaseModel):
 
 
 class NinVerifyIn(BaseModel):
-    nin_last4: str = Field(..., min_length=4, max_length=4, pattern=r"^\d{4}$")
+    nin_last4: str | None = Field(default=None, min_length=4, max_length=8)
+    document_suffix: str | None = Field(default=None, min_length=4, max_length=8)
 
 
 class ClaimStatusOut(BaseModel):

@@ -21,6 +21,7 @@ from app.models.enums import (
 )
 from app.models.models import (
     Claim,
+    DocumentType,
     Envelope,
     EnvelopeEvent,
     FeeConfig,
@@ -34,8 +35,10 @@ from app.models.models import (
     RelayPoint,
     StatusEvent,
     User,
+    Zone,
 )
 from app.schemas.relays import HandoverCompleteIn, HandoverOut, RelayCreateIn, RelayOut
+from app.services.document_locks import identifier_for_document_type, identifier_payload_from, nin_document_type_ids
 from deps import get_current_user, get_user_role_codes, require_roles
 
 router = APIRouter()
@@ -188,6 +191,51 @@ def list_relays(
         stmt = stmt.where(RelayPoint.status == RelayStatus.ACTIF.value)
     relays = db.scalars(stmt).all()
     return [RelayOut.model_validate(r) for r in relays]
+
+
+@router.get("/catalog/document-types", response_model=list[dict])
+def list_catalog_document_types(
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Liste les types de documents proposes aux citoyens."""
+    items = db.scalars(
+        select(DocumentType)
+        .where(DocumentType.active.is_(True))
+        .order_by(DocumentType.label_fr)
+    ).all()
+    locked_ids = nin_document_type_ids(db)
+    payload = []
+    for item in items:
+        identifier = identifier_payload_from(identifier_for_document_type(db, item))
+        payload.append(
+            {
+                "id": str(item.id),
+                "code": item.code,
+                "label_fr": item.label_fr,
+                "label_wo": item.label_wo,
+                "requires_nin": item.id in locked_ids,
+                "identifier": identifier,
+                "requires_suffix": identifier is not None,
+            }
+        )
+    return payload
+
+
+@router.get("/catalog/zones", response_model=list[dict])
+def list_catalog_zones(
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Liste les zones utilisees par les declarations, recherches et candidatures."""
+    items = db.scalars(select(Zone).order_by(Zone.level, Zone.name)).all()
+    return [
+        {
+            "id": str(item.id),
+            "name": item.name,
+            "level": item.level,
+            "parent_id": str(item.parent_id) if item.parent_id else None,
+        }
+        for item in items
+    ]
 
 
 @router.get("/me", response_model=RelayOut)

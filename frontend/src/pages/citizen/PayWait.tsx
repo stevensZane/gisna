@@ -63,7 +63,7 @@ export function PayWait() {
   };
 
   const status = serverStatus ?? payment?.status ?? 'pending';
-  const statusConfig = ({ pending: [Clock, 'En attente de vérification', 'Le serveur n’a pas encore confirmé ce paiement. Actualisez le statut après la vérification par l’équipe Finance.', 'gold'], ok: [CheckCircle2, 'Paiement vérifié', 'Le paiement est validé. Le Pass dépend aussi de la sécurisation du dépôt et de la validation des justificatifs.', 'green'], ko: [XCircle, 'Paiement rejeté', 'Le backend a rejeté le paiement. Vérifiez la référence auprès de l’équipe GISNA.', 'red'] } as const)[status];
+  const statusConfig = ({ pending: [Clock, 'En attente de vérification', isDemo ? 'Cette demande reste sur cet appareil. Utilisez la simulation pour voir l’étape suivante.' : 'L’équipe Finance n’a pas encore confirmé ce paiement. Vous pouvez actualiser le statut.', 'gold'], ok: [CheckCircle2, 'Paiement vérifié', 'Le paiement est validé. Le Pass dépend aussi de la sécurisation du dépôt et de la validation des justificatifs.', 'green'], ko: [XCircle, 'Paiement rejeté', 'Ce paiement n’a pas été accepté. Vérifiez la référence auprès de GISNA avant d’en soumettre un autre.', 'red'] } as const)[status];
   const Icon = statusConfig[0];
   const passReady = recovery?.status === 'ready' && Boolean(recovery.passCode);
   return <Screen title="Suivi de la demande" footer={passReady ? <Btn icon={ShieldCheck} onClick={() => go('pass')}>Ouvrir mon Pass</Btn> : isDemo
