@@ -265,10 +265,10 @@
       <section id="workflow" class="card">
         <h2>Parcours bout en bout</h2>
         <ul>
-          <li><strong>Compte et session :</strong> Demander un OTP (<code>/api/auth/otp/request</code>), verifier le code (<code>/api/auth/otp/verify</code>), renouveler via <code>/api/auth/refresh</code>, fermer la session via <code>/api/auth/logout</code>, et lire/modifier le profil sur <code>/api/me</code>.</li>
+          <li><strong>Compte et session :</strong> S'inscrire (<code>/api/auth/register</code>), se connecter par mot de passe (<code>/api/auth/password/login</code>), demander un OTP pour la verification ou la recuperation (<code>/api/auth/otp/request</code>), verifier le code (<code>/api/auth/otp/verify</code>), renouveler via <code>/api/auth/refresh</code>, fermer la session via <code>/api/auth/logout</code>, et lire/modifier le profil sur <code>/api/me</code>.</li>
           <li><strong>Relais et candidatures :</strong> Consulter les relais (<code>/api/relays</code>, <code>/api/relays/{relay_id}</code>, <code>/api/relay/me</code>), soumettre/modifier/renvoyer une candidature (<code>/api/relay-applications</code>, <code>/api/relay-applications/me</code>, <code>/api/relay-applications/me/submit</code>), et suivre l'inventaire ou le wallet du relais (<code>/api/relay/me/inventory</code>, <code>/api/relay/me/wallet</code>, <code>/api/relay/me/transactions</code>).</li>
           <li><strong>Depot trouveur :</strong> Declarer une piece (<code>/api/deposits</code> ou <code>/api/found-reports</code>) pour obtenir un <code>deposit_code</code>, consulter ses pieces (<code>/api/me/pieces</code>), puis faire securiser l'enveloppe au point relais (<code>/api/deposits/secure-envelope</code> ou <code>/api/relay/deposits/lookup</code> + <code>/api/relay/deposits/{deposit_id}/receive</code>).</li>
-          <li><strong>Recherche, reclamation et Pass :</strong> Rechercher une piece avec la date de naissance (<code>/api/claims/search</code>), creer une reclamation (<code>/api/claims</code>), consulter ses demandes (<code>/api/me/claims</code>), valider les 4 derniers chiffres du NIN (<code>/api/claims/{claim_id}/verify-nin</code>), joindre un justificatif (<code>/api/claims/{claim_id}/proofs</code>), suivre l'etat (<code>/api/claims/{claim_id}/status</code>) et recuperer le Pass (<code>/api/claims/{claim_id}/pass</code>).</li>
+          <li><strong>Recherche, reclamation et Pass :</strong> Lire les types et leur identifiant (<code>/api/relays/catalog/document-types</code>), rechercher une piece avec la date de naissance, la date d'expiration et les 4 derniers caracteres de l'identifiant du type (<code>/api/claims/search</code>), creer une reclamation seulement si <code>result=one</code> et <code>match_level=strong</code> (<code>/api/claims</code>), consulter ses demandes (<code>/api/me/claims</code>), valider le suffixe si besoin (<code>/api/claims/{claim_id}/verify-nin</code>, qui accepte aussi <code>document_suffix</code>), joindre un justificatif (<code>/api/claims/{claim_id}/proofs</code>), suivre l'etat (<code>/api/claims/{claim_id}/status</code>) et recuperer le Pass (<code>/api/claims/{claim_id}/pass</code>).</li>
           <li><strong>Paiements, wallet, retraits et remise :</strong> Soumettre la reference Wave/Orange Money (<code>/api/payments/submit</code> ou <code>/api/claims/{claim_id}/payments</code>), faire valider par la finance (<code>/api/payments/{payment_id}/verify</code> ou <code>/api/admin/payments/{payment_id}/decision</code>), finaliser la remise physique (<code>/api/relays/handovers/complete</code> ou <code>/api/relay/deposits/{deposit_id}/handover</code>), et consulter le wallet/retraits/recompenses (<code>/api/me/wallet</code>, <code>/api/me/transactions</code>, <code>/api/me/withdrawals</code>, <code>/api/me/rewards</code>).</li>
           <li><strong>Televersements prives :</strong> Obtenir une autorisation temporaire (<code>/api/uploads/presign</code>), envoyer le fichier (<code>PUT /api/uploads/{upload_id}/file</code>), puis confirmer et rattacher (<code>/api/uploads/{upload_id}/complete</code>).</li>
         </ul>
@@ -278,8 +278,8 @@
         <h2>Regles metier et codes d'erreur</h2>
         <ul>
           <li><strong>Source de verite serveur :</strong> Le backend calcule et valide les montants, soldes, statuts, recompenses et roles. Le frontend ne doit pas recalculer localement les soldes definitifs.</li>
-          <li><strong>Recherche avec date de naissance :</strong> La date de naissance est exigee des la recherche pour departager les homonymes (<code>none</code>, <code>one</code>, <code>several</code>).</li>
-          <li><strong>Verrou NIN (3 tentatives max) :</strong> Apres 3 echecs sur <code>/verify-nin</code>, la reclamation est verrouillee et marquee pour revue manuelle.</li>
+          <li><strong>Recherche :</strong> Seules les pieces <code>securise</code> ou <code>a_risque</code> sont comparees. Une correspondance forte donne <code>result=one</code>. Une correspondance possible donne <code>result=several</code> sans identifiant de piece et bloque la reclamation. Douze recherches par utilisateur et par 15 minutes renvoient <code>429</code>.</li>
+          <li><strong>Identifiant du type :</strong> Chaque type peut exiger 4 caracteres, chiffres seuls ou lettres et chiffres, selon <code>identifier.charset</code>. Le NIN n'est que l'identifiant de la CNI. Apres 3 echecs sur <code>/verify-nin</code>, la reclamation est verrouillee.</li>
           <li><strong>Repartition financiere :</strong> Le paiement valide va d'abord en sequestre (<code>escrow</code>). Lors de la remise, la ventilation en pourcentages (40% trouveur, 20% relais, 40% plateforme, arrondi entier en FCFA) et l'attribution de la prime ou des Points Teranga (si <code>don</code>) sont enregistrees.</li>
           <li><strong>Remboursements et purge :</strong> Les remboursements passent par validation et la purge/anonymisation par defaut a 14 jours ne touche pas les dossiers lies a un incident ouvert.</li>
         </ul>
@@ -299,6 +299,7 @@
             <tr><td><code>404</code></td><td>Ressource introuvable</td><td>Identifiant inexistant ou non accessible a l'utilisateur.</td></tr>
             <tr><td><code>409</code></td><td>Conflit / transition invalide</td><td>Doublon, doublon actif, enveloppe deja utilisee ou etape non prete.</td></tr>
             <tr><td><code>422</code></td><td>Donnees invalides</td><td>Format incorrect, motif manquant ou type/taille de fichier non autorise.</td></tr>
+            <tr><td><code>429</code></td><td>Trop de recherches</td><td>Plus de 12 recherches en 15 minutes pour le meme utilisateur.</td></tr>
           </tbody>
         </table>
       </section>
@@ -323,11 +324,13 @@
       <section id="seed" class="card">
         <h2>Jeu de donnees de test (seed)</h2>
         <ul>
+          <li>Mot de passe commun de <code>seed.py</code> : <code>GisnaTestPassword123!</code></li>
           <li><code>+221770000001</code> : role <code>admin_support</code></li>
           <li><code>+221770000002</code> : role <code>admin_finance</code></li>
           <li><code>+221770000003</code> : role <code>relay_manager</code> (lie au point relais actif de Plateau)</li>
-          <li><code>+221770000004</code> : citoyen trouveur</li>
-          <li><code>+221770000005</code> : citoyen demandeur (piece securisee de test : <code>Cheikh Diop</code>, naissance <code>1996-05-14</code>, 4 derniers chiffres NIN <code>4821</code>, code <code>DEP-SEED01</code>)</li>
+          <li><code>+221770000004</code> : citoyen trouveur, depot <code>DEP-SEED02</code> encore en attente</li>
+          <li><code>+221770000005</code> : citoyen demandeur (piece securisee de test : <code>Cheikh Diop</code>, CNI, naissance <code>1996-05-14</code>, expiration <code>2031-05-14</code>, NIN <code>4821</code>, code <code>DEP-SEED01</code>)</li>
+          <li><code>python seed_admins.py</code> ajoute <code>+221770000101</code> a <code>+221770000105</code>, mot de passe par defaut <code>AdminGisna2026!</code></li>
         </ul>
       </section>
     </main>
@@ -392,6 +395,24 @@
       },
 
       // RELAIS & CANDIDATURES
+      {
+        group: "RELAYS",
+        method: "GET",
+        path: "/api/relays/catalog/document-types",
+        auth: "Public",
+        desc: "Liste les types actifs et, s'il existe, l'identifiant du type : name, label, charset digits ou alnum, longueur 4.",
+        body: null,
+        response: [{ id: "<uuid>", code: "CNI", label_fr: "Carte Nationale d'Identite (CNI)", requires_suffix: true, identifier: { key: "nin_last4", name: "NIN", charset: "digits", length: 4 } }]
+      },
+      {
+        group: "RELAYS",
+        method: "GET",
+        path: "/api/relays/catalog/zones",
+        auth: "Public",
+        desc: "Liste les zones utilisees par les declarations, recherches et candidatures.",
+        body: null,
+        response: [{ id: "<uuid>", name: "Plateau", level: "commune", parent_id: "<uuid>" }]
+      },
       {
         group: "RELAYS",
         method: "GET",
@@ -592,14 +613,17 @@
         method: "POST",
         path: "/api/claims/search",
         auth: "Utilisateur connecte",
-        desc: "Recherche une piece perdue avec nom, prenom et date de naissance obligatoire.",
+        desc: "Recherche une piece perdue. Le suffixe est obligatoire si le type a un identifiant. Une correspondance possible ne renvoie pas de piece.",
         body: {
           document_type_id: "<uuid>",
           first_name: "Cheikh",
           last_name: "Diop",
-          birth_date: "1996-05-14"
+          birth_date: "1996-05-14",
+          expiration_date: "2031-05-14",
+          document_suffix: "4821",
+          nin_last4: "4821"
         },
-        response: { search_id: "<uuid>", result: "one", match: { found_report_id: "<uuid>" } }
+        response: { search_id: "<uuid>", result: "one", match_level: "strong", message: "Nous avons identifie une piece correspondant aux informations renseignees.", match: { found_report_id: "<uuid>", requires_suffix: true } }
       },
       {
         group: "CLAIMS",
@@ -642,8 +666,8 @@
         method: "POST",
         path: "/api/claims/{claim_id}/verify-nin",
         auth: "Utilisateur connecte (demandeur)",
-        desc: "Verifie les 4 derniers chiffres du NIN (verrouillage et revue manuelle apres 3 echecs).",
-        body: { nin_last4: "4821" },
+        desc: "Verifie les 4 derniers caracteres de l'identifiant du type. nin_last4 reste accepte pour un identifiant numerique. Trois echecs verrouillent la reclamation.",
+        body: { document_suffix: "4821", nin_last4: "4821" },
         response: { id: "<uuid>", status: "verrous_valides", nin_attempts: 0 }
       },
       {
@@ -878,27 +902,27 @@
         method: "GET",
         path: "/api/admin/document-types",
         auth: "admin_support, admin_finance ou admin_viewer",
-        desc: "Liste les types de documents (filtrable par active et country_code).",
+        desc: "Liste les types de documents, avec has_identifier et identifier lorsque le type a un identifiant.",
         body: null,
-        response: [{ id: "<uuid>", code: "CNI", label_fr: "Carte nationale d'identite", label_wo: null, active: true, country_code: "SN" }]
+        response: [{ id: "<uuid>", code: "CNI", label_fr: "Carte nationale d'identite", active: true, has_identifier: true, identifier: { name: "NIN", charset: "digits" } }]
       },
       {
         group: "ADMIN",
         method: "POST",
         path: "/api/admin/document-types",
         auth: "admin_support",
-        desc: "Cree un nouveau type de document (code normalise en majuscules, 409 si doublon).",
-        body: { code: "PASSEPORT", label_fr: "Passeport", label_wo: null, active: true, country_code: "SN" },
-        response: { id: "<uuid>", code: "PASSEPORT", label_fr: "Passeport", label_wo: null, active: true, country_code: "SN" }
+        desc: "Cree un type. Si has_identifier est vrai, identifier_label et identifier_charset (digits ou alnum) sont requis.",
+        body: { code: "PASSEPORT", label_fr: "Passeport", active: true, country_code: "SN", has_identifier: true, identifier_label: "Numero de passeport", identifier_charset: "alnum" },
+        response: { id: "<uuid>", code: "PASSEPORT", has_identifier: true, identifier: { name: "Numero de passeport", charset: "alnum" } }
       },
       {
         group: "ADMIN",
         method: "PATCH",
         path: "/api/admin/document-types/{doc_type_id}",
         auth: "admin_support",
-        desc: "Met a jour partiellement un type de document existant.",
-        body: { label_fr: "Carte d'identite numerique", active: true },
-        response: { id: "<uuid>", code: "CNI", label_fr: "Carte d'identite numerique", label_wo: null, active: true, country_code: "SN" }
+        desc: "Met a jour un type. has_identifier a false retire l'identifiant. requires_nin reste accepte pour les anciens clients.",
+        body: { has_identifier: true, identifier_label: "NIN", identifier_charset: "digits" },
+        response: { id: "<uuid>", code: "CNI", has_identifier: true, identifier: { name: "NIN", charset: "digits" } }
       },
       {
         group: "ADMIN",

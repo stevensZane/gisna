@@ -1,6 +1,8 @@
 # GISNA — Description de l’application et parcours utilisateurs
 
-Ce document décrit GISNA et les parcours UX conçus pour la démonstration initiale. Il ne décrit pas entièrement l’intégration actuelle : le frontend appelle maintenant les endpoints disponibles du backend. Pour lancer l’application et connaître les limites du contrat API actuel, consulter [README.md](./README.md). Les parcours ci-dessous restent une référence produit, pas une garantie que chaque étape est disponible côté serveur.
+Ce document décrit les parcours UX de la première démonstration locale. Il ne décrit pas le contrat actuel de l’API.
+
+Pour lancer l’application, lire [README.md](./README.md). Pour le comportement réel du serveur, des identifiants de documents et de la recherche, lire [backend/readme_backend.md](../backend/readme_backend.md). Les étapes ci-dessous qui parlent d’OTP `1234`, de PIN admin, de données uniquement dans le navigateur ou d’un NIN unique ne sont plus la source de vérité.
 
 ## 1. Présentation du produit
 
